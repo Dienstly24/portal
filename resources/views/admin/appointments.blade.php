@@ -68,11 +68,11 @@
 @endif
 
 {{-- Modal --}}
-<div class="d24-modal" id="add-appointment-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;align-items:center;justify-content:center;padding:20px;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:520px;">
+<div class="d24-modal dialog-hinter" id="add-appointment-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:520px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
             <div style="font-size:17px;font-weight:700;">Neuer Termin</div>
-            <button data-h-click="8464169003" style="border:none;background:none;font-size:20px;cursor:pointer;">✕</button>
+            <button type="button" class="dialog-zu" aria-label="Schließen" data-h-click="8464169003">✕</button>
         </div>
         <form method="POST" action="{{ route('admin.appointments.store') }}">
             @csrf
@@ -97,7 +97,7 @@
                 </select>
             </div>
             <div class="field"><label>Notizen</label><textarea name="notes" style="width:100%;padding:10px 13px;border:1px solid var(--line);border-radius:8px;font-size:14px;min-height:70px;font-family:inherit;resize:vertical;" aria-label="Notizen"></textarea></div>
-            <div style="display:flex;gap:10px;justify-content:flex-end;">
+            <div class="dialog-aktionen dialog-aktionen-einfach">
                 <button type="button" data-h-click="8464169003" class="btn btn-ghost">Abbrechen</button>
                 <button type="submit" class="btn btn-primary">Termin speichern</button>
             </div>

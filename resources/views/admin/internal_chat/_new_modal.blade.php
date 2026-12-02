@@ -1,7 +1,7 @@
-<div class="d24-modal" id="new-conv-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center;padding:20px;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:520px;position:relative;max-height:90vh;overflow-y:auto;">
-        <button data-h-click="1d8410cb3f" class="modal-close">✕</button>
-        <div style="font-size:18px;font-weight:700;margin-bottom:18px;">Neue interne Unterhaltung</div>
+<div class="d24-modal dialog-hinter" id="new-conv-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:520px;">
+        <button data-h-click="1d8410cb3f" type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen">✕</button>
+        <div class="dialog-titel dialog-titel-einfach">Neue interne Unterhaltung</div>
         <form method="POST" action="{{ route('admin.chat.store') }}">
             @csrf
             <div class="field"><label>Betreff *</label><input type="text" name="subject" required maxlength="255" aria-label="Betreff"></div>

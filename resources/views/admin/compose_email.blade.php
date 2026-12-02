@@ -146,10 +146,10 @@
 </div>
 
 {{-- Vorschau-Modal --}}
-<div class="d24-modal" id="preview-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:120;align-items:center;justify-content:center;padding:16px;">
-    <div class="d24-modal-box" style="background:#F7F5EF;border-radius:14px;width:640px;max-width:95vw;max-height:92vh;overflow-y:auto;position:relative;padding:22px;">
-        <button data-h-click="21904e4644" style="position:absolute;top:12px;right:14px;border:none;background:none;font-size:20px;cursor:pointer;">✕</button>
-        <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:10px;">An: <span id="pv-to"></span> · Betreff: <strong id="pv-subject"></strong> <span id="pv-att"></span></div>
+<div class="d24-modal dialog-hinter" id="preview-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach">
+        <button type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen" data-h-click="21904e4644">✕</button>
+        <div style="font-size:12.5px;color:var(--ink-soft);margin:0 44px 10px 0;">An: <span id="pv-to"></span> · Betreff: <strong id="pv-subject"></strong> <span id="pv-att"></span></div>
         <div style="background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.08);">
             <div style="background:var(--graphite);padding:18px 24px;"><span style="color:#fff;font-size:18px;font-weight:bold;">Dienstly<span style="color:var(--emerald);">24</span></span></div>
             <div style="padding:24px;font-size:14px;color:#333;line-height:1.7;" id="pv-body"></div>

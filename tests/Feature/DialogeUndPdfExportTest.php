@@ -151,4 +151,24 @@ class DialogeUndPdfExportTest extends TestCase
         $dialog = mb_substr($vorlage, $a, (int) mb_strpos($vorlage, '<script @cspNonce>', $a) - $a);
         $this->assertDoesNotMatchRegularExpression('/#[0-9A-Fa-f]{6}/', $dialog);
     }
+
+    /**
+     * Waechter (Nachtrag 02.12.2026): jeder Dialog der Beraterwelt nutzt die
+     * gemeinsamen Bausteine. Ein neuer Dialog mit eigenem Inline-Kasten
+     * (d24-modal-box) faellt hier auf statt erst im Browser.
+     */
+    public function test_kein_dialog_der_beraterwelt_im_alten_stil(): void
+    {
+        $alt = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(resource_path('views/admin'))) as $datei) {
+            if (! str_ends_with($datei->getFilename(), '.blade.php')) {
+                continue;
+            }
+            $inhalt = (string) file_get_contents($datei->getPathname());
+            if (str_contains($inhalt, 'd24-modal-box') || preg_match('/class="d24-modal"/', $inhalt)) {
+                $alt[] = str_replace(resource_path('views/'), '', $datei->getPathname());
+            }
+        }
+        $this->assertSame([], $alt, 'Dialoge im alten Stil: '.implode(', ', $alt));
+    }
 }

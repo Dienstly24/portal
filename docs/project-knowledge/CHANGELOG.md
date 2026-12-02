@@ -8,6 +8,16 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 02.12.2026 - Alle uebrigen Dialoge der Beraterwelt im gemeinsamen Design
+
+- Task: Betreiber "تابع" - die restlichen Dialoge auf dieselben Bausteine wie Aufgaben/Eingang.
+- Files: V `admin/customer_show` (5 Dialoge), `admin/partials/family_relations`, `admin/announcements`, `admin/appointments`, `admin/tarifrechner`, `admin/internal_chat/_new_modal`, `admin/message_templates`, `admin/partners`, `admin/partner_show`, `admin/compose_email`, `admin/banners`; `resources/css/components.css` (`.dialog-einfach`, `.dialog-zu-fest`, `.dialog-titel-einfach`, `.dialog-aktionen-einfach`, `.dialog-ohne-rand`); Test `DialogeUndPdfExportTest` (Waechter); CLAUDE.md, FEATURE_MAP.
+- Components: 17 Dialoge der Beraterwelt. DB/API: keine.
+- Side effects: Knopfleiste klebt unten; auf dem Telefon kommen die Dialoge von unten. IDs, Handler und Texte unveraendert. Kundenportal unberuehrt.
+- Tests: volle Suite gruen bis auf die 6 Signaturtests ohne lokales qpdf (CI hat qpdf); `composer lint`/`composer stan` gruen; Chromium Desktop 1366 px + iPhone 13 fuer 8 Dialoge: Knopfleiste im Bild, kein horizontales Scrollen, keine JS-Fehler.
+- Nebenbei: `main` war seit PR #446 rot (Deploy uebersprungen). Behoben: Pint-Formatierung in `CustomerDocumentController` und `DokumenteLoeschenImReiterTest`; PHPStan-Typfehler (`Document::whereKey($id)->firstOrFail()` statt `findOrFail` - liefert garantiert EIN Dokument); Tippfehler im Test (`data-doc-select value=` statt `data-doc-select" value=`); die neue Filter-Option hiess "⧉ Doppelt" wie der Dokument-Hinweis und brach `DoppeltesHochladenTest` (zaehlt genau diesen Hinweis) - sie heisst jetzt "Doppelte Dateien".
+- Result: ACTIVE.
+
 ## 28.11.2026 - Dialoge im gemeinsamen Design + PDF-Export der Vertragsliste
 
 - Task: Betreiber-Wunsch, die offenen Punkte der UI-Modernisierung in einem PR zu erledigen.

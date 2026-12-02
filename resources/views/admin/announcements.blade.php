@@ -51,10 +51,10 @@ $c = $colors[$a->priority];
 @endif
 
 {{-- Modal --}}
-<div class="d24-modal" id="add-ann-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center;padding:20px;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:520px;position:relative;">
-        <button data-h-click="8f89fd6f1d" class="modal-close">✕</button>
-        <div style="font-size:18px;font-weight:700;margin-bottom:20px;">Neue Ankündigung</div>
+<div class="d24-modal dialog-hinter" id="add-ann-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:520px;">
+        <button data-h-click="8f89fd6f1d" type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen">✕</button>
+        <div class="dialog-titel dialog-titel-einfach">Neue Ankündigung</div>
         <form method="POST" action="{{ route('admin.announcements.store') }}">
             @csrf
             <div class="field"><label>Titel *</label><input type="text" name="title" required placeholder="Titel der Ankündigung" aria-label="Titel"></div>
@@ -69,7 +69,7 @@ $c = $colors[$a->priority];
                 </div>
                 <div class="field"><label>Läuft ab am</label><input type="date" name="expires_at" aria-label="Läuft ab am"></div>
             </div>
-            <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+            <div class="dialog-aktionen dialog-aktionen-einfach">
                 <button type="button" data-h-click="8f89fd6f1d" class="btn btn-ghost">Abbrechen</button>
                 <button type="submit" class="btn btn-primary">Erstellen</button>
             </div>

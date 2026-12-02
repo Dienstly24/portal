@@ -70,10 +70,10 @@
 
 @if($canManage)
 {{-- Modal: Vorlage anlegen/bearbeiten --}}
-<div class="d24-modal" id="tpl-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100;align-items:center;justify-content:center;padding:16px;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:560px;max-width:94vw;max-height:92vh;overflow-y:auto;position:relative;">
-        <button data-h-click="0ca5a5877d" class="modal-close">✕</button>
-        <div id="tpl-modal-title" style="font-size:17px;font-weight:700;margin-bottom:16px;">Neue Vorlage</div>
+<div class="d24-modal dialog-hinter" id="tpl-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:560px;">
+        <button data-h-click="0ca5a5877d" type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen">✕</button>
+        <div id="tpl-modal-title" class="dialog-titel dialog-titel-einfach">Neue Vorlage</div>
         <form id="tpl-form" method="POST" action="{{ route('admin.templates.store') }}">
             @csrf
             <input type="hidden" name="_method" id="tpl-method" value="POST">
@@ -104,9 +104,9 @@
                     <input type="number" name="sort" id="tpl-sort" min="0" max="9999" value="0" style="width:120px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;" aria-label="Sortierung">
                 </div>
             </div>
-            <div style="display:flex;gap:10px;margin-top:18px;">
-                <button type="submit" class="btn btn-emerald">Speichern</button>
+            <div class="dialog-aktionen dialog-aktionen-einfach">
                 <button type="button" class="btn btn-ghost" data-h-click="0ca5a5877d">Abbrechen</button>
+                <button type="submit" class="btn btn-emerald">Speichern</button>
             </div>
         </form>
     </div>

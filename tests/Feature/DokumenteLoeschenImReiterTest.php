@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
 use App\Models\Customer;
 use App\Models\Document;
 use App\Models\User;
@@ -110,7 +111,7 @@ class DokumenteLoeschenImReiterTest extends TestCase
         $this->assertDatabaseHas('documents', ['id' => $fremdDoc->id]);
         Storage::disk('local')->assertMissing('docs/a.pdf');
         Storage::disk('local')->assertExists('docs/fremd.pdf');
-        $this->assertSame(2, \App\Models\ActivityLog::where('action', 'document_deleted')->count());
+        $this->assertSame(2, ActivityLog::where('action', 'document_deleted')->count());
     }
 
     public function test_mehrfach_loeschen_ohne_js_fuehrt_auf_den_reiter_dokumente(): void
@@ -152,7 +153,7 @@ class DokumenteLoeschenImReiterTest extends TestCase
             ->get(route('admin.customer', $kunde->id))
             ->assertOk()
             ->assertSee('data-doc-select-all', false)
-            ->assertSee('data-doc-select" value="'.$doc->id.'"', false)
+            ->assertSee('data-doc-select value="'.$doc->id.'"', false)
             ->assertSee('data-doc-bulk-delete', false)
             ->assertSee('data-doc-filter="kategorie"', false)
             ->assertSee('data-doc-filter="vertrag"', false)
