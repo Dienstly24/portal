@@ -48,14 +48,14 @@ class ImprovementRoundTest extends TestCase
         $mine->betreuer()->attach($employee->id);
 
         // Vor dem Oeffnen ist die Liste leer.
-        $this->assertStringNotContainsString($mine->user->name,
+        $this->assertStringNotContainsString(e($mine->user->name),
             $this->zuletzt($this->actingAs($employee)->get(route('admin.dashboard'))->assertOk()));
 
         // Nach dem Oeffnen der eigenen Akte erscheint sie.
         $this->actingAs($employee)->get(route('admin.customer', $mine->id))->assertOk();
 
         $res = $this->actingAs($employee)->get(route('admin.dashboard'))->assertOk();
-        $this->assertStringContainsString($mine->user->name, $this->zuletzt($res));
+        $this->assertStringContainsString(e($mine->user->name), $this->zuletzt($res));
         // Ein fremder Kunde erscheint NIRGENDS auf dem Dashboard (Portfolio).
         $res->assertDontSee($foreign->user->name);
     }
@@ -71,8 +71,8 @@ class ImprovementRoundTest extends TestCase
         $this->actingAs($admin)->get(route('admin.customer', $a->id))->assertOk();
 
         $abschnitt = $this->zuletzt($this->actingAs($admin)->get(route('admin.dashboard'))->assertOk());
-        $this->assertStringContainsString($a->user->name, $abschnitt);
-        $this->assertStringNotContainsString($b->user->name, $abschnitt);
+        $this->assertStringContainsString(e($a->user->name), $abschnitt);
+        $this->assertStringNotContainsString(e($b->user->name), $abschnitt);
     }
 
     // Kernfix: Oeffnen aktualisiert die Reihenfolge sofort (zuletzt geoeffnet
@@ -89,13 +89,13 @@ class ImprovementRoundTest extends TestCase
 
         // Zuletzt geoeffnet: b vor a.
         $abschnitt = $this->zuletzt($this->actingAs($admin)->get(route('admin.dashboard'))->assertOk());
-        $this->assertLessThan(strpos($abschnitt, $a->user->name), strpos($abschnitt, $b->user->name));
+        $this->assertLessThan(strpos($abschnitt, e($a->user->name)), strpos($abschnitt, e($b->user->name)));
 
         // a erneut oeffnen -> a wieder oben.
         $this->travel(2)->minutes();
         $this->actingAs($admin)->get(route('admin.customer', $a->id))->assertOk();
         $abschnitt = $this->zuletzt($this->actingAs($admin)->get(route('admin.dashboard'))->assertOk());
-        $this->assertLessThan(strpos($abschnitt, $b->user->name), strpos($abschnitt, $a->user->name));
+        $this->assertLessThan(strpos($abschnitt, e($b->user->name)), strpos($abschnitt, e($a->user->name)));
     }
 
     // Punkt 2: Dashboard-Karten verlinken auf die Übersichten
