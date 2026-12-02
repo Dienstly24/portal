@@ -62,7 +62,7 @@ $auslaufendGesamt = $aktiveVertraege->filter(fn($c) => !empty($c->cancellation_d
     {{-- Zaehler nennt AKTIV und GESAMT getrennt: die Registerkarte enthaelt
          auch die Historie, der aktive Bestand ist aber die fuehrende Zahl. --}}
     <button type="button" class="cust-tab" data-tab="tab-vertraege" data-h-click="9e4bdc2fb5">📑 Verträge <span style="opacity:.7;" title="{{ $customer->contracts->count() }} gesamt">({{ $aktiveVertraege->count() }} aktiv)</span></button>
-    <button type="button" class="cust-tab" data-tab="tab-dokumente" data-h-click="bced4692cd">📎 Dokumente <span style="opacity:.7;">({{ $customer->documents->count() }})</span></button>
+    <button type="button" class="cust-tab" data-tab="tab-dokumente" data-h-click="bced4692cd">📎 Dokumente <span style="opacity:.7;">(<span id="doc-tab-count">{{ $customer->documents->count() }}</span>)</span></button>
     <button type="button" class="cust-tab" data-tab="tab-tickets" data-h-click="4448baa374">🎫 Tickets <span style="opacity:.7;">({{ $customer->tickets->count() }})</span></button>
     <button type="button" class="cust-tab" data-tab="tab-kommunikation" data-h-click="5e908ed579">🧭 Kommunikation <span style="opacity:.7;">({{ $conversationTimeline->count() }})</span></button>
     <button type="button" class="cust-tab" data-tab="tab-nachrichten" data-h-click="16a5892592">📨 Nachrichten <span style="opacity:.7;">({{ $customerMessages->count() }})</span></button>
@@ -351,6 +351,66 @@ $auslaufendGesamt = $aktiveVertraege->filter(fn($c) => !empty($c->cancellation_d
         @endif
     </div>
     @endif
+    @if($docs->isNotEmpty())
+    {{-- Filter + Mehrfachauswahl (Betreiber-Auftrag 02.12.2026). Gefiltert
+         wird im Browser ueber die data-Attribute der Zeilen - die Liste ist
+         bereits vollstaendig geladen, ein Serveraufruf je Filter waere
+         ueberfluessig. Loeschen laeuft per fetch: der Nutzer bleibt im Reiter. --}}
+    <div id="doc-liste-werkzeuge" data-bulk-url="{{ route('admin.customer.documents.bulk_destroy', $customer->id) }}">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:10px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface, #FBFAF6);font-size:12.5px;">
+            <label style="display:flex;flex-direction:column;gap:2px;">Typ
+                <select data-doc-filter="kategorie" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px;">
+                    <option value="">Alle</option>
+                    @foreach(\App\Models\Document::CATEGORIES as $katKey => $katLabel)
+                        @if($docs->contains('category', $katKey))<option value="{{ $katKey }}">{{ $katLabel }}</option>@endif
+                    @endforeach
+                </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:2px;">Von
+                <input type="date" data-doc-filter="von" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px;">
+            </label>
+            <label style="display:flex;flex-direction:column;gap:2px;">Bis
+                <input type="date" data-doc-filter="bis" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px;">
+            </label>
+            <label style="display:flex;flex-direction:column;gap:2px;">Vertrag
+                <select data-doc-filter="vertrag" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px;max-width:220px;">
+                    <option value="">Alle</option>
+                    <option value="-">Ohne Vertrag</option>
+                    @foreach($customer->contracts as $fv)
+                        @if($docs->contains('contract_id', $fv->id))<option value="{{ $fv->id }}">{{ $fv->typeIcon() }} {{ $fv->insurer }}@if($fv->contract_number) · {{ $fv->contract_number }}@endif</option>@endif
+                    @endforeach
+                </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:2px;">Status
+                <select data-doc-filter="status" style="padding:5px 8px;border:1px solid var(--line);border-radius:6px;">
+                    <option value="">Alle</option>
+                    <option value="kunde">👤 Für Kunden sichtbar</option>
+                    <option value="intern">🔒 Intern</option>
+                    <option value="ki-laeuft">⏳ KI-Analyse läuft</option>
+                    <option value="ki-fehler">⚠ KI-Analyse fehlgeschlagen</option>
+                    <option value="ki-erkannt">⚡ KI erkannt</option>
+                    <option value="doppelt">⧉ Doppelt</option>
+                </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:140px;">Dateiname
+                <input type="search" data-doc-filter="suche" placeholder="Suchen …" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px;" aria-label="Dateiname suchen">
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" data-doc-filter-reset>Zurücksetzen</button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:4px 0 8px;border-bottom:1px solid var(--line);font-size:13px;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" data-doc-select-all aria-label="Alle sichtbaren Dokumente auswählen">
+                <span>Alle auswählen</span>
+                <span class="muted-sm" data-doc-sichtbar></span>
+            </label>
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span data-doc-auswahl-text class="muted-sm"></span>
+                <button type="button" class="btn btn-ghost btn-sm" style="color:#A32D2D;" data-doc-bulk-delete disabled>🗑 Ausgewählte löschen</button>
+            </div>
+        </div>
+    </div>
+    @endif
+    <div id="doc-liste">
     @forelse($docs as $d)
     @php
         $dotColor = ['red'=>'#E24B4A','yellow'=>'#F0A500','green'=>'var(--emerald)'][$d->color ?? 'green'];
@@ -359,7 +419,21 @@ $auslaufendGesamt = $aktiveVertraege->filter(fn($c) => !empty($c->cancellation_d
         $docDoppelt = $d->content_hash ? $docs->first(fn ($o) => $o->id !== $d->id && $o->content_hash === $d->content_hash
             && ($o->created_at < $d->created_at || ($o->created_at == $d->created_at && strcmp((string) $o->id, (string) $d->id) < 0))) : null;
     @endphp
-    <div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);">
+    @php
+        $docStatus = [($d->visibility ?? 'customer') === 'internal' ? 'intern' : 'kunde'];
+        if ($d->aiInProgress()) { $docStatus[] = 'ki-laeuft'; }
+        elseif ($d->ai_status === 'failed') { $docStatus[] = 'ki-fehler'; }
+        elseif ($d->aiTypeLabel()) { $docStatus[] = 'ki-erkannt'; }
+        if ($docDoppelt) { $docStatus[] = 'doppelt'; }
+    @endphp
+    <div data-doc-row="{{ $d->id }}"
+         data-kategorie="{{ $d->category }}"
+         data-datum="{{ $d->created_at->lokal()->format('Y-m-d') }}"
+         data-vertrag="{{ $d->contract_id ?: '-' }}"
+         data-status="{{ implode(' ', $docStatus) }}"
+         data-name="{{ mb_strtolower(\App\Support\Dateiname::dekodiere($d->file_name)) }}"
+         style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);">
+        <input type="checkbox" data-doc-select value="{{ $d->id }}" aria-label="Dokument {{ \App\Support\Dateiname::dekodiere($d->file_name) }} auswählen" style="flex:none;">
         <div style="width:10px;height:10px;border-radius:50%;background:{{ $dotColor }};flex:none;" title="Priorität"></div>
         <div style="flex:1;min-width:0;">
             <div style="font-size:14px;font-weight:600;">{{ \App\Support\Dateiname::dekodiere($d->file_name) }}</div>
@@ -399,8 +473,9 @@ $auslaufendGesamt = $aktiveVertraege->filter(fn($c) => !empty($c->cancellation_d
                 @csrf
                 <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin:0;" title="Datei ersetzen">↺<input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx" style="display:none;" data-h-change="7020c6975c"></label>
             </form>
-            <form method="POST" action="{{ route('admin.documents.destroy', $d->id) }}" data-confirm="Dokument „{{ $d->file_name }}“ wirklich löschen?" style="display:inline;margin:0;">
+            <form method="POST" action="{{ route('admin.documents.destroy', $d->id) }}" data-doc-delete="{{ $d->id }}" data-doc-delete-frage="Dokument „{{ $d->file_name }}“ wirklich löschen?" style="display:inline;margin:0;">
                 @csrf @method('DELETE')
+                <input type="hidden" name="zurueck" value="dokumente">
                 <button type="submit" class="btn btn-ghost btn-sm" style="color:#A32D2D;" title="Löschen">🗑</button>
             </form>
         </div>
@@ -408,6 +483,9 @@ $auslaufendGesamt = $aktiveVertraege->filter(fn($c) => !empty($c->cancellation_d
     @empty
     <p style="color:var(--ink-soft);font-size:14px;">Keine Dokumente. Über „+ Hochladen" können Sie Dateien hinzufügen und einem Vertrag zuordnen.</p>
     @endforelse
+    <p data-doc-leer-filter hidden style="color:var(--ink-soft);font-size:14px;padding:12px 0;">Keine Dokumente passen zum Filter.</p>
+    <p data-doc-leer-alle hidden style="color:var(--ink-soft);font-size:14px;padding:12px 0;">Keine Dokumente mehr in dieser Akte.</p>
+    </div>
 
     {{-- Papierkorb (KI-128): entfernte Duplikate, 30 Tage wiederherstellbar --}}
     @if($dokumentPapierkorb->isNotEmpty())
@@ -1473,6 +1551,162 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     scrollChatDown();
 });
+</script>
+
+<script @cspNonce>
+/*
+ * Reiter Dokumente: Filter, Mehrfachauswahl und Loeschen OHNE Seitenwechsel.
+ * Frueher fuehrte jedes Loeschen per Weiterleitung auf die Uebersicht der
+ * Akte zurueck (das Fragment #tab-dokumente ueberlebt kein redirect back).
+ * Jetzt loescht fetch() und die Liste wird an Ort und Stelle nachgezogen.
+ * Kein Inline-Handler (CSP SEC-4) - alles ueber delegierte Listener.
+ */
+(function () {
+    const liste = document.getElementById('doc-liste');
+    const werkzeuge = document.getElementById('doc-liste-werkzeuge');
+    if (!liste) return;
+
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const zeilen = () => [...liste.querySelectorAll('[data-doc-row]')];
+    const sichtbar = () => zeilen().filter((z) => !z.hidden);
+    const filterWert = (name) => werkzeuge?.querySelector('[data-doc-filter="' + name + '"]')?.value || '';
+
+    function filtern() {
+        const kat = filterWert('kategorie');
+        const von = filterWert('von');
+        const bis = filterWert('bis');
+        const vertrag = filterWert('vertrag');
+        const status = filterWert('status');
+        const suche = filterWert('suche').trim().toLowerCase();
+        zeilen().forEach((z) => {
+            const d = z.dataset;
+            const passt = (!kat || d.kategorie === kat)
+                && (!von || d.datum >= von)
+                && (!bis || d.datum <= bis)
+                && (!vertrag || d.vertrag === vertrag)
+                && (!status || d.status.split(' ').includes(status))
+                && (!suche || d.name.includes(suche));
+            z.hidden = !passt;
+            // Ausgeblendete Zeilen nie "heimlich" mitloeschen.
+            if (!passt) z.querySelector('[data-doc-select]').checked = false;
+        });
+        aktualisieren();
+    }
+
+    function aktualisieren() {
+        const alle = zeilen();
+        const sicht = sichtbar();
+        const gewaehlt = sicht.filter((z) => z.querySelector('[data-doc-select]').checked);
+
+        if (werkzeuge) {
+            const alleBox = werkzeuge.querySelector('[data-doc-select-all]');
+            alleBox.checked = sicht.length > 0 && gewaehlt.length === sicht.length;
+            alleBox.indeterminate = gewaehlt.length > 0 && gewaehlt.length < sicht.length;
+            alleBox.disabled = sicht.length === 0;
+            werkzeuge.querySelector('[data-doc-sichtbar]').textContent =
+                sicht.length === alle.length ? '(' + alle.length + ')' : '(' + sicht.length + ' von ' + alle.length + ')';
+            werkzeuge.querySelector('[data-doc-auswahl-text]').textContent =
+                gewaehlt.length ? gewaehlt.length + ' ausgewählt' : '';
+            werkzeuge.querySelector('[data-doc-bulk-delete]').disabled = gewaehlt.length === 0;
+        }
+        liste.querySelector('[data-doc-leer-filter]').hidden = !(alle.length > 0 && sicht.length === 0);
+        liste.querySelector('[data-doc-leer-alle]').hidden = !(alle.length === 0 && werkzeuge);
+        const zaehler = document.getElementById('doc-tab-count');
+        if (zaehler) zaehler.textContent = String(alle.length);
+    }
+
+    function meldung(text, art) {
+        const el = document.createElement('div');
+        el.setAttribute('role', 'status');
+        el.textContent = text;
+        el.style.cssText = 'margin:8px 0;padding:9px 12px;border-radius:8px;font-size:13px;'
+            + (art === 'fehler' ? 'background:#FBE9E9;color:#B3261E;' : 'background:var(--emerald-soft);color:var(--emerald-deep);');
+        liste.parentNode.insertBefore(el, werkzeuge || liste);
+        setTimeout(() => el.remove(), 5000);
+    }
+
+    function zeilenEntfernen(ids) {
+        ids.forEach((id) => liste.querySelector('[data-doc-row="' + CSS.escape(String(id)) + '"]')?.remove());
+        aktualisieren();
+    }
+
+    async function senden(url, body) {
+        const antwort = await fetch(url, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+            body,
+            credentials: 'same-origin',
+        });
+        if (!antwort.ok) throw new Error('HTTP ' + antwort.status);
+        return antwort.json();
+    }
+
+    // Einzel-Loeschen (Muelleimer je Zeile)
+    liste.addEventListener('submit', async (event) => {
+        const form = event.target.closest('[data-doc-delete]');
+        if (!form) return;
+        event.preventDefault();
+        if (!confirm(form.getAttribute('data-doc-delete-frage') || 'Dokument wirklich löschen?')) return;
+        const knopf = form.querySelector('button[type="submit"]');
+        if (knopf) knopf.disabled = true;
+        try {
+            const daten = await senden(form.action, new FormData(form));
+            zeilenEntfernen(daten.ids || [form.getAttribute('data-doc-delete')]);
+            meldung('Dokument gelöscht.');
+        } catch (e) {
+            if (knopf) knopf.disabled = false;
+            meldung('Löschen fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.', 'fehler');
+        }
+    });
+
+    liste.addEventListener('change', (event) => {
+        if (event.target.matches('[data-doc-select]')) aktualisieren();
+    });
+
+    if (werkzeuge) {
+        werkzeuge.addEventListener('input', (event) => {
+            if (event.target.matches('[data-doc-filter]')) filtern();
+        });
+        werkzeuge.addEventListener('change', (event) => {
+            if (event.target.matches('[data-doc-filter]')) filtern();
+            if (event.target.matches('[data-doc-select-all]')) {
+                const an = event.target.checked;
+                sichtbar().forEach((z) => { z.querySelector('[data-doc-select]').checked = an; });
+                aktualisieren();
+            }
+        });
+        werkzeuge.addEventListener('click', async (event) => {
+            if (event.target.closest('[data-doc-filter-reset]')) {
+                werkzeuge.querySelectorAll('[data-doc-filter]').forEach((f) => { f.value = ''; });
+                filtern();
+                return;
+            }
+            const knopf = event.target.closest('[data-doc-bulk-delete]');
+            if (!knopf) return;
+            const ids = sichtbar()
+                .map((z) => z.querySelector('[data-doc-select]'))
+                .filter((c) => c.checked)
+                .map((c) => c.value);
+            if (!ids.length) return;
+            if (ids.length > 100) { meldung('Höchstens 100 Dokumente auf einmal löschen.', 'fehler'); return; }
+            if (!confirm(ids.length + ' Dokument(e) endgültig löschen? Das kann nicht rückgängig gemacht werden.')) return;
+            knopf.disabled = true;
+            const body = new FormData();
+            ids.forEach((id) => body.append('document_ids[]', id));
+            try {
+                const daten = await senden(werkzeuge.getAttribute('data-bulk-url'), body);
+                zeilenEntfernen(daten.ids || []);
+                meldung(daten.deleted + ' Dokument(e) gelöscht.'
+                    + (daten.skipped ? ' ' + daten.skipped + ' übersprungen.' : ''), daten.skipped ? 'fehler' : undefined);
+            } catch (e) {
+                meldung('Löschen fehlgeschlagen. Bitte Seite neu laden und erneut versuchen.', 'fehler');
+                aktualisieren();
+            }
+        });
+    }
+
+    aktualisieren();
+})();
 </script>
 
 {{-- Modal: Dokument anfordern (Priorität 7) --}}

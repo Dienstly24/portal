@@ -215,25 +215,109 @@ class CustomerDocumentController extends Controller
     }
 
     /** Dokument löschen (Datei + Datensatz). Nur mit Zugriff auf den Kunden. */
-    public function documentDestroy($id) {
+    /**
+     * Ein Dokument loeschen.
+     *
+     * Frueher endete das immer mit `back()`: die Dokumentenliste ist aber ein
+     * REITER der Kundenakte (#tab-dokumente), und das Fragment schickt der
+     * Browser nie mit - der Nutzer landete nach jedem Loeschen auf der
+     * Uebersicht der Akte statt in seiner Liste. Jetzt:
+     *  - per fetch/JSON: Antwort ohne Weiterleitung, die Liste aktualisiert
+     *    sich an Ort und Stelle;
+     *  - Formular aus der Kundenakte (`zurueck=dokumente`): zurueck auf den
+     *    Reiter Dokumente;
+     *  - alle anderen Aufrufer (Dokumenten-Eingang): unveraendert `back()`.
+     */
+    public function documentDestroy(Request $request, $id) {
         $doc = Document::findOrFail($id);
         $this->authorizeDocumentAccess($doc);
 
-        try {
-            Storage::disk($doc->disk ?: 'public')->delete($doc->file_path);
-        } catch (\Throwable $e) { /* Datei evtl. schon weg - Datensatz trotzdem entfernen */ }
+        $customerId = $doc->customer_id;
+        $this->loescheDokumente(collect([$doc]));
 
-        ActivityLog::create([
-            'user_id' => auth()->id(),
-            'action' => 'document_deleted',
-            'entity_type' => 'document',
-            'entity_id' => $doc->id,
-            'meta' => json_encode(['customer_id' => (string) $doc->customer_id, 'file' => $doc->file_name], JSON_UNESCAPED_UNICODE),
-        ]);
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'deleted' => 1, 'ids' => [$doc->id]]);
+        }
 
-        $doc->delete();
+        if ($customerId !== null && $request->input('zurueck') === 'dokumente') {
+            return redirect()->to(route('admin.customer', $customerId).'#tab-dokumente')
+                ->with('success', 'Dokument gelöscht.');
+        }
 
         return back()->with('success', 'Dokument gelöscht.');
+    }
+
+    /**
+     * Mehrere Dokumente DIESER Kundenakte auf einmal loeschen
+     * (Auswahl per Kontrollkaestchen im Reiter Dokumente).
+     *
+     * Geloescht wird nur, was zur Akte im Pfad gehoert - eine fremde oder
+     * unbekannte ID wird uebersprungen und als `skipped` zurueckgemeldet,
+     * nie stillschweigend weniger geloescht als angeklickt. Gleiche
+     * Berechtigung wie beim Einzel-Loeschen (Zugriff auf die Akte).
+     */
+    public function documentsBulkDestroy(Request $request, $id) {
+        $this->authorizeCustomerAccess($id);
+
+        $request->validate([
+            'document_ids' => 'required|array|min:1|max:100',
+            'document_ids.*' => 'uuid',
+        ]);
+
+        $ids = array_values(array_unique($request->input('document_ids')));
+        $documents = Document::whereIn('id', $ids)->where('customer_id', $id)->get();
+
+        $this->loescheDokumente($documents, bulk: true);
+
+        $deleted = $documents->count();
+        $skipped = count($ids) - $deleted;
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'ok' => true,
+                'deleted' => $deleted,
+                'skipped' => $skipped,
+                'ids' => $documents->pluck('id')->values(),
+            ]);
+        }
+
+        $meldung = $deleted.' Dokument(e) gelöscht.'.($skipped > 0 ? ' '.$skipped.' übersprungen (nicht in dieser Akte).' : '');
+
+        return redirect()->to(route('admin.customer', $id).'#tab-dokumente')
+            ->with($skipped > 0 ? 'warning' : 'success', $meldung);
+    }
+
+    /**
+     * Gemeinsamer Loeschweg fuer Einzel- und Mehrfach-Loeschen: Protokoll +
+     * Datensatz in EINER Transaktion, Dateien erst nach dem Commit (ein
+     * Rollback darf keine bereits entfernte Datei hinterlassen).
+     *
+     * @param  \Illuminate\Support\Collection<int, Document>  $documents
+     */
+    private function loescheDokumente($documents, bool $bulk = false): void
+    {
+        DB::transaction(function () use ($documents, $bulk) {
+            foreach ($documents as $doc) {
+                $meta = ['customer_id' => (string) $doc->customer_id, 'file' => $doc->file_name];
+                if ($bulk) {
+                    $meta['bulk'] = true;
+                }
+                ActivityLog::create([
+                    'user_id' => auth()->id(),
+                    'action' => 'document_deleted',
+                    'entity_type' => 'document',
+                    'entity_id' => $doc->id,
+                    'meta' => json_encode($meta, JSON_UNESCAPED_UNICODE),
+                ]);
+                $doc->delete();
+            }
+        });
+
+        foreach ($documents as $doc) {
+            try {
+                Storage::disk($doc->disk ?: 'public')->delete($doc->file_path);
+            } catch (\Throwable $e) { /* Datei evtl. schon weg - Datensatz ist entfernt */ }
+        }
     }
 
     /**
