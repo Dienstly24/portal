@@ -434,6 +434,10 @@ Route::middleware(['auth', 'role:admin,manager,support,employee'])->prefix('admi
     Route::get('/customers/{id}/timeline', [AdminController::class, 'customerTimeline'])->name('customer.timeline');
     Route::post('/customers/{id}/notes', [AdminController::class, 'storeNote'])->name('customer.note.store');
     Route::post('/customers/{id}/documents', [AdminCustomerDocumentController::class, 'storeDocument'])->name('customer.document.store');
+    // Mehrfach-Loeschen im Reiter Dokumente: gleiche Berechtigung wie das
+    // Einzel-Loeschen (Zugriff auf die Akte), max. 100 je Aufruf.
+    Route::post('/customers/{id}/documents/sammel-loeschen', [AdminCustomerDocumentController::class, 'documentsBulkDestroy'])
+        ->middleware('throttle:60,1')->name('customer.documents.bulk_destroy');
     // Doppelte Dokumente in den Papierkorb / zurueckholen (KI-128): nur admin/manager.
     Route::post('/customers/{id}/documents/duplikate-bereinigen', [AdminCustomerDocumentController::class, 'duplikateBereinigen'])->name('customer.documents.dedupe')->middleware('role:admin,manager');
     Route::post('/dokument-papierkorb/{id}/wiederherstellen', [AdminCustomerDocumentController::class, 'papierkorbWiederherstellen'])->name('documents.trash.restore')->middleware('role:admin,manager');
