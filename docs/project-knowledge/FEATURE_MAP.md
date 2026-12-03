@@ -332,7 +332,8 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Layout: schmale Seitenleiste (`nav-schmal`), Rueckmeldungen als Toast (`ui.js` Abschnitt 10), Auswahl/Spalten (`ui.js` Abschnitt 11); Bausteine in `components.css`
 - Aufgaben + Dokumenten-Eingang angeglichen (Kacheln, Reiter, Filterleiste, Karten); `TaskController` liefert `counts.today`
 - Dialoge Aufgabe/Dokument zuordnen auf Bausteinen `.dialog*` (28.11.2026); PDF-Export der Vertragsliste (`format=pdf`, `App\Services\Pdf\TabellenPdf`)
-- Tests `UiModernisierungTest`, `ImprovementRoundTest`, `EingangUndAufgabenDesignTest`, `DialogeUndPdfExportTest` · Status **ACTIVE** (28.11.2026)
+- Alle uebrigen 17 Dialoge der Beraterwelt auf `.dialog` / `.dialog-einfach` (02.12.2026), Waechter-Test gegen `d24-modal-box`
+- Tests `UiModernisierungTest`, `ImprovementRoundTest`, `EingangUndAufgabenDesignTest`, `DialogeUndPdfExportTest` · Status **ACTIVE** (02.12.2026)
 
 ## J. Entfernt / tot
 

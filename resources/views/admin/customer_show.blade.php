@@ -389,7 +389,7 @@ $auslaufendGesamt = $aktiveVertraege->filter(fn($c) => !empty($c->cancellation_d
                     <option value="ki-laeuft">⏳ KI-Analyse läuft</option>
                     <option value="ki-fehler">⚠ KI-Analyse fehlgeschlagen</option>
                     <option value="ki-erkannt">⚡ KI erkannt</option>
-                    <option value="doppelt">⧉ Doppelt</option>
+                    <option value="doppelt">Doppelte Dateien</option>
                 </select>
             </label>
             <label style="display:flex;flex-direction:column;gap:2px;flex:1;min-width:140px;">Dateiname
@@ -1080,10 +1080,10 @@ function openMessagesTab() {
      abgespeckten Modals - siehe Button im Seitenkopf. --}}
 
 {{-- Add Note Modal --}}
-<div class="d24-modal" id="add-note-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center;padding:20px;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:480px;position:relative;">
-        <button data-h-click="3581a2b096" class="modal-close">✕</button>
-        <div style="font-size:18px;font-weight:700;margin-bottom:20px;">Notiz / Aufgabe hinzufügen</div>
+<div class="d24-modal dialog-hinter" id="add-note-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:480px;">
+        <button data-h-click="3581a2b096" type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen">✕</button>
+        <div class="dialog-titel dialog-titel-einfach">Notiz / Aufgabe hinzufügen</div>
         <form method="POST" action="{{ route('admin.customer.note.store', $customer->id) }}">
             @csrf
             <div class="field"><label>Typ</label>
@@ -1094,7 +1094,7 @@ function openMessagesTab() {
             </div>
             <div class="field"><label>Text *</label><textarea name="note" required style="width:100%;padding:10px 13px;border:1px solid var(--line);border-radius:8px;font-size:14px;min-height:90px;font-family:inherit;resize:vertical;" placeholder="Notiz oder Aufgabenbeschreibung..." aria-label="Text"></textarea></div>
             <div class="field"><label>Fälligkeitsdatum (optional)</label><input type="date" name="due_date" aria-label="Fälligkeitsdatum (optional)"></div>
-            <div style="display:flex;gap:10px;justify-content:flex-end;">
+            <div class="dialog-aktionen dialog-aktionen-einfach">
                 <button type="button" data-h-click="3581a2b096" class="btn btn-ghost">Abbrechen</button>
                 <button type="submit" class="btn btn-primary">Hinzufügen</button>
             </div>
@@ -1103,10 +1103,10 @@ function openMessagesTab() {
 </div>
 
 {{-- Smart-Upload Modal (KI): Typ wird automatisch erkannt, Daten extrahiert --}}
-<div class="d24-modal" id="smart-doc-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center;padding:20px;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:520px;position:relative;">
-        <button data-h-click="18823f210f" class="modal-close">✕</button>
-        <div style="font-size:18px;font-weight:700;margin-bottom:6px;">⚡ Smart-Upload (KI)</div>
+<div class="d24-modal dialog-hinter" id="smart-doc-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:520px;">
+        <button data-h-click="18823f210f" type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen">✕</button>
+        <div class="dialog-titel dialog-titel-einfach">⚡ Smart-Upload (KI)</div>
         <p style="font-size:12.5px;color:var(--ink-soft);margin-bottom:16px;">
             Dateien hochladen – die KI erkennt den Dokumenttyp, liest die Daten und ordnet passende Verträge automatisch zu.
             Mehrere Bilder werden zu EINEM mehrseitigen Dokument gebündelt.
@@ -1134,7 +1134,7 @@ function openMessagesTab() {
             </div>
             <div id="smart-progress-label" style="font-size:12px;color:var(--ink-soft);margin-top:5px;">0%</div>
         </div>
-        <div style="display:flex;gap:10px;justify-content:flex-end;">
+        <div class="dialog-aktionen dialog-aktionen-einfach">
             <button type="button" data-h-click="18823f210f" class="btn btn-ghost">Abbrechen</button>
             <button type="button" class="btn btn-primary" id="smart-upload-btn">⚡ Hochladen &amp; analysieren</button>
         </div>
@@ -1246,10 +1246,10 @@ function smartReanalyze(docId, btn) {
 </script>
 
 {{-- Add Document Modal --}}
-<div class="d24-modal" id="add-doc-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center;padding:20px;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:520px;position:relative;">
-        <button data-h-click="4d5e9a4c85" class="modal-close">✕</button>
-        <div style="font-size:18px;font-weight:700;margin-bottom:20px;">Dokumente hochladen</div>
+<div class="d24-modal dialog-hinter" id="add-doc-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:520px;">
+        <button data-h-click="4d5e9a4c85" type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen">✕</button>
+        <div class="dialog-titel dialog-titel-einfach">Dokumente hochladen</div>
         <form method="POST" action="{{ route('admin.customer.document.store', $customer->id) }}" enctype="multipart/form-data" id="doc-upload-form">
             @csrf
             {{-- Drag & Drop Zone (Multi-Upload) --}}
@@ -1310,7 +1310,7 @@ function smartReanalyze(docId, btn) {
                 </div>
                 <div id="upload-progress-label" style="font-size:12px;color:var(--ink-soft);margin-top:5px;">0%</div>
             </div>
-            <div style="display:flex;gap:10px;justify-content:flex-end;">
+            <div class="dialog-aktionen dialog-aktionen-einfach">
                 <button type="button" data-h-click="4d5e9a4c85" class="btn btn-ghost">Abbrechen</button>
                 <button type="submit" class="btn btn-primary">Hochladen</button>
             </div>
@@ -1710,11 +1710,11 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 
 {{-- Modal: Dokument anfordern (Priorität 7) --}}
-<div class="d24-modal" id="request-doc-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100;align-items:center;justify-content:center;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:440px;max-width:92vw;position:relative;">
-        <button data-h-click="d23d5db945" class="modal-close">✕</button>
-        <div style="font-size:17px;font-weight:700;margin-bottom:6px;">Dokument anfordern</div>
-        <div style="font-size:13px;color:var(--ink-soft);margin-bottom:16px;">Der Kunde wird per E-Mail informiert und kann direkt im Portal hochladen.</div>
+<div class="d24-modal dialog-hinter" id="request-doc-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:440px;">
+        <button data-h-click="d23d5db945" type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen">✕</button>
+        <div class="dialog-titel dialog-titel-einfach">Dokument anfordern</div>
+        <div class="dialog-unter" style="margin:-12px 0 16px;">Der Kunde wird per E-Mail informiert und kann direkt im Portal hochladen.</div>
         <form method="POST" action="{{ route('admin.document_requests.store', $customer->id) }}">
             @csrf
             <div style="display:grid;gap:12px;">
@@ -1742,7 +1742,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                 </div>
             </div>
-            <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px;">
+            <div class="dialog-aktionen dialog-aktionen-einfach">
                 <button type="button" class="btn btn-ghost" data-h-click="d23d5db945">Abbrechen</button>
                 <button type="submit" class="btn btn-emerald">Anfordern & Kunde informieren</button>
             </div>
@@ -1751,10 +1751,10 @@ document.addEventListener('DOMContentLoaded', () => {
 </div>
 
 {{-- Modal: Dokument bearbeiten (Vertragszuordnung, Kategorie, Sichtbarkeit, Priorität, Name) --}}
-<div class="d24-modal" id="doc-edit-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center;padding:20px;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:480px;position:relative;">
-        <button data-h-click="d8a6407304" class="modal-close">✕</button>
-        <div style="font-size:18px;font-weight:700;margin-bottom:20px;">Dokument bearbeiten</div>
+<div class="d24-modal dialog-hinter" id="doc-edit-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:480px;">
+        <button data-h-click="d8a6407304" type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen">✕</button>
+        <div class="dialog-titel dialog-titel-einfach">Dokument bearbeiten</div>
         <form method="POST" id="doc-edit-form" action="">
             @csrf @method('PUT')
             <div class="field"><label>Dateiname</label><input type="text" name="file_name" id="doc-edit-name" maxlength="255" style="width:100%;padding:10px 13px;border:1px solid var(--line);border-radius:8px;font-size:14px;" aria-label="Dateiname"></div>
@@ -1792,7 +1792,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </select>
                 </div>
             </div>
-            <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+            <div class="dialog-aktionen dialog-aktionen-einfach">
                 <button type="button" class="btn btn-ghost" data-h-click="d8a6407304">Abbrechen</button>
                 <button type="submit" class="btn btn-primary">Speichern</button>
             </div>

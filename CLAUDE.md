@@ -5777,10 +5777,20 @@ neue Seitenfassung derselben Idee.
   "Seite x von y", zu lange Zellen mit "…" gekuerzt, Summe des
   Jahresbeitrags = Summe der gezeigten Zeilen. Ohne Referenz-Nr. (passt
   nicht auf die Seite). Test: `DialogeUndPdfExportTest`.
+- **Alle uebrigen Dialoge der Beraterwelt (Nachtrag 02.12.2026)**: 17
+  Formular-Dialoge (Kundenakte: Notiz, Dokument hochladen/anfordern/
+  bearbeiten, Smart-Upload, Familie-Suche; Ankuendigungen, Termine,
+  Tarifrechner, Team-Chat, Vorlagen, Partner anlegen/bearbeiten,
+  E-Mail-Vorschau, Banner-Vorschau) nutzen `.dialog-hinter` + `.dialog`;
+  ohne Kopf/Inhalt-Gliederung als `.dialog-einfach` (Innenabstand,
+  `.dialog-zu-fest` oben in der Ecke, `.dialog-titel-einfach`,
+  `.dialog-aktionen-einfach` klebt unten - `:has()` nimmt dann den unteren
+  Innenabstand weg). IDs, `data-h-*` und JS unveraendert. Waechter-Test:
+  keine Vorlage unter `views/admin` traegt mehr `d24-modal-box` oder ein
+  `d24-modal` ohne `dialog-hinter`. Das Kundenportal (gesperrt) behaelt
+  seine eigenen Dialoge.
 - Offen: Aktivitaeten-Feed (ActivityLog-Aktionen haben keine lesbaren
-  Texte); die uebrigen Dialoge der Beraterwelt (Team-Chat, Ankuendigungen,
-  Tarifrechner, Banner, Familie) tragen noch Inline-Masse und koennen auf
-  dieselben Bausteine umziehen.
+  Texte).
 
 ## Offene Themen / wartet auf den Betreiber
 

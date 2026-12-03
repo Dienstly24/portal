@@ -19,6 +19,7 @@ use App\Support\InlineDatei;
 use App\Support\LocalTime;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -229,7 +230,7 @@ class CustomerDocumentController extends Controller
      *  - alle anderen Aufrufer (Dokumenten-Eingang): unveraendert `back()`.
      */
     public function documentDestroy(Request $request, $id) {
-        $doc = Document::findOrFail($id);
+        $doc = Document::whereKey($id)->firstOrFail();
         $this->authorizeDocumentAccess($doc);
 
         $customerId = $doc->customer_id;
@@ -292,7 +293,7 @@ class CustomerDocumentController extends Controller
      * Datensatz in EINER Transaktion, Dateien erst nach dem Commit (ein
      * Rollback darf keine bereits entfernte Datei hinterlassen).
      *
-     * @param  \Illuminate\Support\Collection<int, Document>  $documents
+     * @param  Collection<int, Document>  $documents
      */
     private function loescheDokumente($documents, bool $bulk = false): void
     {

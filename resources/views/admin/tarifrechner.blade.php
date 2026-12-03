@@ -175,10 +175,10 @@ body.vp-searching .vp-card.vp-hidden{display:none;}
 </div>
 
 {{-- Modal: Link hinzufügen --}}
-<div class="d24-modal" id="add-link-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center;padding:20px;">
-    <div class="d24-modal-box" style="background:#fff;border-radius:14px;padding:28px;width:100%;max-width:480px;position:relative;">
-        <button data-h-click="bf00d05c23" class="modal-close">✕</button>
-        <div style="font-size:18px;font-weight:700;margin-bottom:20px;">Neuen Link hinzufügen</div>
+<div class="d24-modal dialog-hinter" id="add-link-modal" style="display:none;" role="dialog" aria-modal="true">
+    <div class="dialog dialog-einfach" style="max-width:480px;">
+        <button data-h-click="bf00d05c23" type="button" class="dialog-zu dialog-zu-fest" aria-label="Schließen">✕</button>
+        <div class="dialog-titel dialog-titel-einfach">Neuen Link hinzufügen</div>
         <form method="POST" action="{{ route('admin.tarifrechner.store') }}">
             @csrf
             <div class="field"><label>Kategorie *</label>
@@ -191,7 +191,7 @@ body.vp-searching .vp-card.vp-hidden{display:none;}
             <div class="field"><label>Name *</label><input type="text" name="title" required placeholder="z.B. NAFI, Check24, Mr-Money, EVB" aria-label="Name"></div>
             <div class="field"><label>URL *</label><input type="url" name="url" required placeholder="https://..." aria-label="URL"></div>
             <div class="field"><label>Beschreibung</label><input type="text" name="description" placeholder="Optional" aria-label="Beschreibung"></div>
-            <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+            <div class="dialog-aktionen dialog-aktionen-einfach">
                 <button type="button" data-h-click="bf00d05c23" class="btn btn-ghost">Abbrechen</button>
                 <button type="submit" class="btn btn-emerald">Hinzufügen</button>
             </div>
