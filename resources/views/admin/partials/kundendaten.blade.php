@@ -43,9 +43,24 @@
             $kdVerk->put((string) $anderer->id, ['kunde' => $anderer, 'art' => $vk->labelFor((string) $customer->id)]);
         }
     }
+    // Phase 3c: offene Widersprueche (Dokument nennt anderen Wert) oben
+    // sammeln - auch die aus zugeklappten Bereichen.
+    $kdWidersprueche = collect($kdBereiche)->flatMap(fn ($b) => $b['felder'])
+        ->filter(fn ($f) => ($f['herkunft']['status'] ?? null) === \App\Services\Kundendaten\FeldHerkunft::WIDERSPRUCH)->values();
     $kdInitialen = fn ($n) => collect(preg_split('/\s+/', trim((string) $n)) ?: [])->filter()->map(fn ($t) => mb_strtoupper(mb_substr($t, 0, 1)))->take(2)->implode('') ?: '?';
 @endphp
-<div class="kd-raster" id="kundendaten" data-kd-protokoll="{{ route('admin.customer.data_copied', $customer->id) }}">
+@if($kdWidersprueche->isNotEmpty())
+<section class="kd-konflikte" aria-label="Widersprüchliche Angaben">
+    <div class="kd-konflikte-titel">⚠️ {{ $kdWidersprueche->count() }} {{ $kdWidersprueche->count() === 1 ? 'Angabe weicht' : 'Angaben weichen' }} von einem Dokument ab – die Akte wurde nicht verändert. Bitte entscheiden:</div>
+    <dl class="kd-liste">
+        @foreach($kdWidersprueche as $f)
+            @include('admin.partials.kundendaten_zeile', ['f' => $f, 'konflikt' => true])
+        @endforeach
+    </dl>
+</section>
+@endif
+<div class="kd-raster" id="kundendaten" data-kd-protokoll="{{ route('admin.customer.data_copied', $customer->id) }}" data-kd-herkunft="{{ route('admin.customer.feldherkunft', $customer->id) }}">
+
 
     {{-- Persoenliche Daten --}}
     <section class="kd-karte kd-pers" aria-label="Persönliche Daten">
@@ -76,6 +91,9 @@
                 <div class="kd-leer">Keine Adresse hinterlegt</div>
                 @endforelse
                 @if($kdA['address_full']['geerbt'])<span class="kd-geerbt">vom Elternteil übernommen</span>@endif
+                @if(! empty($kdA['address_full']['herkunft']) && $kdA['address_full']['herkunft']['status'] !== \App\Services\Kundendaten\FeldHerkunft::WIDERSPRUCH)
+                <div>@include('admin.partials.kundendaten_herkunft', ['h' => $kdA['address_full']['herkunft'], 'person' => ''])</div>
+                @endif
             </div>
             @if($kdAdresse !== '')
             {{-- Reine Grafik (kein Kartendienst). Der Link oeffnet die
@@ -301,6 +319,18 @@
 .kd-fuss-loeschen:hover{background:#FEF3F2;}
 .kd-meldung{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:60;background:var(--graphite);color:#fff;font-size:13px;font-weight:600;border-radius:999px;padding:9px 18px;box-shadow:0 6px 20px rgba(0,0,0,.25);}
 .kd-raster [hidden]{display:none!important;}
+.kd-konflikte{margin-bottom:14px;background:#FFFBEB;border:1px solid #F5C451;border-radius:14px;padding:12px 16px;}
+.kd-konflikte-titel{font-size:13px;font-weight:700;color:#92400E;margin-bottom:6px;}
+.kd-herkunft{display:inline-block;font-size:10.5px;border-radius:999px;padding:1px 7px;white-space:nowrap;background:#EEF2F6;color:#475467;}
+.kd-herkunft-automatisch{background:#ECFDF3;color:#067647;}
+.kd-herkunft-unklar{background:#FEF3C7;color:#92400E;}
+.kd-herkunft-bestaetigt{background:#EAF2FB;color:#185FA5;}
+.kd-herkunft-korrigiert{background:#F4EBFF;color:#6941C6;}
+.kd-herkunft-widerspruch{background:#FEE4E2;color:#B42318;}
+.kd-widerspruch{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex-basis:100%;font-size:12px;color:#B42318;margin-top:3px;overflow-wrap:anywhere;}
+.kd-herkunft-knopf{font-size:11.5px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:2px 8px;cursor:pointer;}
+.kd-herkunft-knopf:hover{background:#F2F4F7;}
+.kd-zeile dd:has(.kd-widerspruch){flex-wrap:wrap;}
 @media (max-width:1280px){.kd-raster{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"pers adr" "bank vers" "status schnell" "portal portal" "verk verk";}}
 @media (max-width:760px){.kd-raster{grid-template-columns:minmax(0,1fr);grid-template-areas:"pers" "adr" "status" "bank" "vers" "schnell" "portal" "verk";}.kd-adr-inhalt{grid-template-columns:1fr}.kd-kartenbild{min-height:130px}}
 </style>
@@ -369,6 +399,28 @@
             wert.querySelector('.kd-maske').hidden = offen;
             zeigen.title = offen ? 'Verbergen' : 'Anzeigen';
             if (offen) protokolliere('angezeigt:' + (zeigen.nextElementSibling.dataset.kdFeld || ''));
+            return;
+        }
+        // Phase 3c: Herkunft entscheiden (Akte stimmt / Dokumentwert
+        // uebernehmen / unklaren Wert bestaetigen). Danach neu laden - der
+        // Wert kann sich geaendert haben.
+        var herkunft = e.target.closest('.kd-herkunft-knopf');
+        if (herkunft) {
+            var ziel = herkunft.closest('[data-kd-herkunft-feld]');
+            var t = document.querySelector('meta[name="csrf-token"]');
+            herkunft.disabled = true;
+            fetch(karte.dataset.kdHerkunft, {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': t ? t.content : '' },
+                body: JSON.stringify({ feld: ziel.dataset.kdHerkunftFeld, person: ziel.dataset.kdPerson || null, aktion: herkunft.dataset.aktion })
+            }).then(function (r) {
+                if (!r.ok) throw new Error(r.status);
+                zeige('✓ Gespeichert');
+                setTimeout(function () { window.location.reload(); }, 500);
+            }).catch(function () {
+                herkunft.disabled = false;
+                zeige('Speichern nicht möglich – bitte erneut versuchen.', true);
+            });
             return;
         }
         var knopf = e.target.closest('.kd-kopieren, .kd-alle');

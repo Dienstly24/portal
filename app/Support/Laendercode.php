@@ -46,6 +46,34 @@ final class Laendercode
         return self::CODES[strtoupper(trim($code))]['adjektiv'] ?? null;
     }
 
+    /**
+     * Code zu einem Landnamen ODER einer Staatsangehoerigkeit ("Syrien",
+     * "syrisch", "Türkei", "SYR"). Nur bei eindeutigem Treffer - sonst null,
+     * es wird nie geraten (Phase 3c: Staatsangehoerigkeitscode).
+     */
+    public static function code(?string $wert): ?string
+    {
+        $norm = self::normalisiere((string) $wert);
+        if ($norm === '') {
+            return null;
+        }
+        foreach (self::CODES as $code => $eintrag) {
+            if ($norm === strtolower($code) || $norm === self::normalisiere($eintrag['land'])
+                || $norm === self::normalisiere($eintrag['adjektiv'])) {
+                return $code;
+            }
+        }
+
+        return null;
+    }
+
+    private static function normalisiere(string $wert): string
+    {
+        $wert = mb_strtolower(trim($wert));
+
+        return strtr($wert, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss']);
+    }
+
     /** Ist der Wert ein (bekannter) Dreibuchstaben-Code? */
     public static function istCode(string $wert): bool
     {

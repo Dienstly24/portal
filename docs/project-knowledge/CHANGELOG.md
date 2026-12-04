@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 05.12.2026 - Universelle Dokumentenerkennung, Phase 3c (CRM-Felder mit Herkunft)
+
+- Task: Fahrplan 3c (Master-Spezifikation Abschnitte 6, 9, 11, 13).
+- Files: Migration `2026_12_05_120000_kundenfelder_mit_herkunft`; M `KundenFeldherkunft` (neu), `Customer`, `CustomerFamily` (fillable); S `Kundendaten\FeldHerkunft` (neu), `DocumentIntakeService`, `HealthFamilySetupService`, `FamilyBundleService`; C `Admin\KundenFeldherkunftController` (neu), `AdminController`; Support `Kundendatenblatt`, `Laendercode`; V `admin/partials/kundendaten`, `kundendaten_zeile`, `kundendaten_herkunft` (neu), `family_member_card`, `admin/customer_edit`; `routes/web.php`; Test `KundenfelderHerkunftTest`; Doku.
+- Components: Datenuebernahme aus Dokumenten, Familien-Anlage, Kundenakte (Kundendaten-Karte, Familienkarte, Bearbeiten-Formular).
+- Database: Tabelle `kunden_feldherkunft` (abweichender Wert verschluesselt, FK auf customers/customer_family cascade, documents nullOnDelete); Spalten `customers.birth_country`, `nationality_code`, `health_insurance_status`, `health_insurance_start`; `customer_family.marital_status`, `nationality`, `nationality_code`, `birth_country`.
+- API: neue Route `POST admin/customers/{id}/feldherkunft` (`admin.customer.feldherkunft`).
+- Side effects: eine Uebernahme mit abweichendem Wert hinterlaesst jetzt einen sichtbaren Widerspruch in der Kundenakte (vorher nichts); die Familienkarte zeigt Steuer-ID/SV-Nr. nur noch verdeckt.
+- Tests: volle Suite SQLite + MySQL 8 lokal, phpstan/pint; Chromium Desktop + iPhone 13 (Kundenakte mit Widerspruch, Entscheidung, Familienkarte).
+- Result: ACTIVE.
+
 ## 04.12.2026 - Universelle Dokumentenerkennung, Phase 3b (Pruefmaske des Vorgangs)
 
 - Task: Fahrplan 3b (Master-Spezifikation Abschnitte 7, 12, 14, 15).

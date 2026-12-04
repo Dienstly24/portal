@@ -14,6 +14,7 @@
                 @endif
             </span>
             @if($f['geerbt'])<span class="kd-geerbt">vom Elternteil übernommen</span>@endif
+            @if(! empty($f['herkunft']))@include('admin.partials.kundendaten_herkunft', ['h' => $f['herkunft'], 'person' => '', 'details' => $konflikt ?? false])@endif
             <span class="kd-knoepfe">
                 @if($f['sensibel'])
                 <button type="button" class="kd-knopf kd-zeigen" aria-label="{{ $f['label'] }} anzeigen" title="Anzeigen">👁</button>

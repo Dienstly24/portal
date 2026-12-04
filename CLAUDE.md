@@ -5947,6 +5947,55 @@ Plan, Fahrplan 3a-3g und Messung: `docs/UNIVERSELLE_DOKUMENTENERKENNUNG.md`.
   `erkennung:korrekturen-aufraeumen` taeglich 03:57 (365 Tage, min. 30).
 - Test: `ErkennungVorgangTest`.
 
+## Universelle Dokumentenerkennung, Phase 3c - CRM-Felder mit Herkunft (05.12.2026, KI-147)
+
+- **Neue Felder** (Migration `2026_12_05_120000_kundenfelder_mit_herkunft`):
+  `customers.birth_country`, `nationality_code` (ISO alpha-3),
+  `health_insurance_status` (mitglied/familienversichert),
+  `health_insurance_start`; `customer_family.marital_status`,
+  `nationality`, `nationality_code`, `birth_country`. **Die SV-Nr. ist die
+  Rentenversicherungsnummer** - sie bleibt in `pension_insurance_number`
+  (verschluesselt), Beschriftung jetzt "SV-/Rentenversicherungsnr."; ein
+  zweites Feld fuer dieselbe Nummer waere eine zweite Wahrheit.
+- **Herkunft je Feld**: Tabelle `kunden_feldherkunft` (eine Zeile je
+  Kunde/Person/Feld, `person` = '' fuer den Kunden, sonst die Mitglieds-ID -
+  NULL im Unique-Index zaehlt in MySQL als verschieden). Status
+  automatisch | unklar | bestaetigt | korrigiert | widerspruch, Quelle
+  dokument/manuell/bestand, Dokument + Typ. Logik an EINER Stelle:
+  `App\Services\Kundendaten\FeldHerkunft`.
+- **Nie still**: `DocumentIntakeService::applyExtractedToCustomer` fuellt
+  weiterhin NUR leere Felder; ein ABWEICHENDER Dokumentwert wird jetzt als
+  `widerspruch` mit dem Wert (VERSCHLUESSELT, `abweichender_wert`)
+  festgehalten statt still verworfen - die Akte bleibt unveraendert.
+  `FeldHerkunft::gleich` verhindert Fehlalarme (Datumsformat, Gross/klein,
+  "Syrien" = "Syrisch" = "SYR"); Telefon/Mobil nie als Widerspruch (mehrere
+  Nummern sind normal); eine andere Strasse ist EIN Widerspruch `address`.
+  Ein Feld, das die Erkennung als "pruefen" markiert hat (Foto, KI), wird
+  `unklar` statt `automatisch`. Versicherungsbeginn nur aus der Sparte
+  krankenversicherung (nie der Beginn einer Kfz-Police); KV-Status nur,
+  wenn das Dokument ihn nennt. Staatsangehoerigkeits-Code ueber
+  `Laendercode::code()` (Land ODER Adjektiv, nie geraten).
+- **Familie aus Dokumenten**: `FamilyBundleService` legt Widersprueche
+  zwischen zwei Dokumenten zusaetzlich STRUKTURIERT ab (`widersprueche`);
+  `HealthFamilySetupService` uebernimmt die Staatsangehoerigkeit (MRZ-Code
+  -> Land + Code) und schreibt die Herkunft je Mitgliedsfeld.
+- **Entscheiden**: `POST admin/customers/{id}/feldherkunft`
+  (`KundenFeldherkunftController`, `customer.feldherkunft`): `bestaetigen`
+  (Akte stimmt / unklarer Wert geprueft) oder `uebernehmen` (Dokumentwert
+  ersetzt den Wert, nur Felder aus `UEBERNEHMBAR_KUNDE`/`_FAMILIE` - die
+  Anschrift als Block nur ueber das Formular). Familienmitglied nur des
+  EIGENEN Kunden. Protokoll `kundenfeld_*` mit Feldname, nie Wert. Eine
+  Aenderung im Bearbeiten-Formular setzt `korrigiert` (bzw. `bestaetigt`
+  ohne Vorgeschichte) und schliesst den Widerspruch.
+- **Anzeige**: Kundendaten-Karte mit Etikett je Feld, Hinweis "N Angaben
+  weichen von einem Dokument ab" oben mit "Akte stimmt" / "Dokumentwert
+  uebernehmen"; sensible Dokumentwerte nur verdeckt. Familienkarte: neue
+  Felder, Steuer-ID und SV-Nr. VERDECKT (vorher Klartext), Etiketten; im
+  Bearbeiten-Formular nur Etiketten. Formular: Geburtsland, Code, KV-Status,
+  Versicherungsbeginn; je neuem Mitglied Familienstand und
+  Staatsangehoerigkeit.
+- Test: `KundenfelderHerkunftTest`.
+
 ## Offene Themen / wartet auf den Betreiber
 
 - **SEC-1/SEC-2 Inbetriebnahme** (Code ist fertig und seit 03.09.2026

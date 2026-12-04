@@ -30,6 +30,20 @@
     $birth = $f->birth_date ? \Carbon\Carbon::parse($f->birth_date)->format('d.m.Y') : null;
     $statusLabel = \App\Models\CustomerFamily::HEALTH_STATUS[$f->health_insurance_status] ?? null;
     $kvStart = $f->health_insurance_start ? \Carbon\Carbon::parse($f->health_insurance_start)->format('d.m.Y') : null;
+    // Phase 3c: Herkunft/Status je Feld dieses Mitglieds und verdeckte
+    // Kennungen (Steuer-ID, SV-Nr. - Aufdecken nur im Bearbeiten-Formular).
+    $fhEintraege = \App\Models\KundenFeldherkunft::query()->where('customer_id', $f->customer_id)
+        ->where('person', (string) $f->id)->with('document:id,file_name')->get()->keyBy('feld');
+    $fh = fn (string $feld, bool $sensibel = false) => isset($fhEintraege[$feld])
+        ? \App\Support\Kundendatenblatt::herkunft($fhEintraege[$feld], $feld, $sensibel, familie: true) : null;
+    $maske = fn (?string $w) => filled($w) && mb_strlen($w) > 6 ? mb_substr($w, 0, 2).'••••••••'.mb_substr($w, -4) : $w;
+    $fhZeilen = array_filter([
+        'marital_status' => ['Familienstand', $f->marital_status ? ucfirst((string) $f->marital_status) : null, false],
+        'nationality' => ['Staatsangehörigkeit', trim(($f->nationality ?? '').($f->nationality_code ? ' ('.$f->nationality_code.')' : '')) ?: null, false],
+        'birth_place' => ['Geburtsort', $f->birth_place, false],
+        'birth_country' => ['Geburtsland', $f->birth_country, false],
+        'pension_insurance_number' => ['SV-Nr.', $maske($f->pension_insurance_number), true],
+    ], fn ($z, $k) => filled($z[1]) || isset($fhEintraege[$k]), ARRAY_FILTER_USE_BOTH);
 @endphp
 <div style="border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--surface,#FBFAF6);position:relative;">
     @if($showDelete)
@@ -52,7 +66,7 @@
         </div>
     </div>
     <div style="display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:12.5px;">
-        <span class="muted">Geburtsdatum</span><span style="font-weight:600;text-align:right;">{{ $birth ?? '—' }}</span>
+        <span class="muted">Geburtsdatum</span><span style="font-weight:600;text-align:right;">{{ $birth ?? '—' }}@if($fh('birth_date')) @include('admin.partials.kundendaten_herkunft', ['h' => $fh('birth_date'), 'person' => (string) $f->id, 'nurEtikett' => $showDelete])@endif</span>
         <span class="muted">Geschlecht</span><span style="font-weight:600;text-align:right;">{{ $genderLabel ?? '—' }}</span>
         <span class="muted">Krankenkasse</span><span style="font-weight:600;text-align:right;">{{ $f->health_insurance_company ?? '—' }}</span>
         <span class="muted">KV-Nummer</span><span style="font-weight:600;font-family:monospace;text-align:right;word-break:break-all;">{{ $f->health_insurance_number ?? '—' }}</span>
@@ -63,7 +77,10 @@
         <span class="muted">Versichert seit</span><span style="font-weight:600;text-align:right;">{{ $kvStart }}</span>
         @endif
         @if($f->tax_id)
-        <span class="muted">Steuer-ID</span><span style="font-weight:600;font-family:monospace;text-align:right;word-break:break-all;">{{ $f->tax_id }}</span>
+        <span class="muted">Steuer-ID</span><span style="font-weight:600;font-family:monospace;text-align:right;word-break:break-all;" title="Verdeckt – vollständig im Bearbeiten-Formular">{{ $maske($f->tax_id) }}@if($fh('tax_id', true)) @include('admin.partials.kundendaten_herkunft', ['h' => $fh('tax_id', true), 'person' => (string) $f->id, 'nurEtikett' => $showDelete])@endif</span>
         @endif
+        @foreach($fhZeilen as $fhFeld => [$fhLabel, $fhWert, $fhSensibel])
+        <span class="muted">{{ $fhLabel }}</span><span style="font-weight:600;text-align:right;overflow-wrap:anywhere;{{ $fhSensibel ? 'font-family:monospace;' : '' }}">{{ $fhWert ?? '—' }}@if($fh($fhFeld, $fhSensibel)) @include('admin.partials.kundendaten_herkunft', ['h' => $fh($fhFeld, $fhSensibel), 'person' => (string) $f->id, 'nurEtikett' => $showDelete])@endif</span>
+        @endforeach
     </div>
 </div>

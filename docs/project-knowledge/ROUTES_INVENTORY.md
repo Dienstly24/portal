@@ -1,6 +1,6 @@
 # Routen-Inventar (generiert)
 
-Generiert am 27.11.2026 aus `php artisan route:list --json` (566 Routen).
+Generiert am 04.12.2026 aus `php artisan route:list --json` (570 Routen).
 **Nicht von Hand pflegen** - neu erzeugen mit `scripts/wissensbasis-routen.php` (Aufruf siehe Dateikopf).
 Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintraegen gilt der ENGSTE (alle muessen passen).
 
@@ -91,12 +91,14 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `admin/customers/{id}/daten-kopiert` | admin.customer.data_copied | auth role:staff throttle:60,1 |
 | POST | `admin/customers/{id}/documents` | admin.customer.document.store | auth role:staff |
 | POST | `admin/customers/{id}/documents/duplikate-bereinigen` | admin.customer.documents.dedupe | auth role:staff role:admin,manager |
+| POST | `admin/customers/{id}/documents/sammel-loeschen` | admin.customer.documents.bulk_destroy | auth role:staff throttle:60,1 |
 | GET | `admin/customers/{id}/edit` | admin.customer.edit | auth role:staff |
 | GET | `admin/customers/{id}/familie/kunden-suche` | admin.customer.family.search | auth role:staff |
 | POST | `admin/customers/{id}/familie/verknuepfen` | admin.customer.family.link | auth role:staff |
 | DELETE | `admin/customers/{id}/familie/{relation}` | admin.customer.family.unlink | auth role:staff |
 | POST | `admin/customers/{id}/familie/{relation}/rolle` | admin.customer.family.role | auth role:staff |
 | POST | `admin/customers/{id}/family` | admin.customer.family.store | auth role:staff |
+| POST | `admin/customers/{id}/feldherkunft` | admin.customer.feldherkunft | auth role:staff throttle:60,1 |
 | POST | `admin/customers/{id}/haushalt` | admin.customer.haushalt.gruenden | auth role:staff |
 | POST | `admin/customers/{id}/internal-messages` | admin.internal.store | auth role:staff |
 | POST | `admin/customers/{id}/kundennummer-vergeben` | admin.customer.kundennummer_vergeben | auth role:staff |
@@ -127,6 +129,7 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `admin/documents/{id}/assign` | admin.documents.assign | auth role:staff throttle:300,10 |
 | POST | `admin/documents/{id}/create-customer` | admin.documents.create_customer | auth role:staff throttle:300,10 |
 | POST | `admin/documents/{id}/create-customers-from-persons` | admin.documents.create_customers_persons | auth role:staff throttle:300,10 |
+| POST | `admin/documents/{id}/dokumenttyp` | admin.documents.dokumenttyp | auth role:staff throttle:600,10 |
 | GET | `admin/documents/{id}/download` | admin.documents.download | auth role:staff |
 | GET | `admin/documents/{id}/erkannter-text` | admin.documents.ocr_text | auth role:staff throttle:120,10 |
 | GET | `admin/documents/{id}/kunden-vorschlaege` | admin.documents.customer_suggestions | auth role:staff throttle:600,1 |
@@ -178,6 +181,7 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `admin/employees/{id}/einladung` | admin.employees.resend_invitation | auth role:staff role:admin,manager |
 | PUT | `admin/employees/{id}/toggle-active` | admin.employees.toggle | auth role:staff role:admin,manager |
 | POST | `admin/employees/{id}/zwei-faktor-zuruecksetzen` | admin.employees.reset_two_factor | auth role:staff role:admin |
+| GET | `admin/erkennung-korrekturen` | admin.erkennung_korrekturen | auth role:staff role:admin,manager |
 | GET | `admin/export` | admin.export | auth role:staff role:admin,manager |
 | GET | `admin/facebook-bewertungen` | admin.facebook_bewertungen | auth role:staff role:admin,manager |
 | POST | `admin/facebook-bewertungen/abrufen` | admin.facebook_bewertungen.abrufen | auth role:staff role:admin,manager throttle:6,1 |

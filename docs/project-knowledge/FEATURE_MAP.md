@@ -348,6 +348,12 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Routen `POST admin/documents/{id}/dokumenttyp`, `GET admin/erkennung-korrekturen`
 - Test `ErkennungVorgangTest` · Status **ACTIVE** (04.12.2026) · Issue KI-146
 
+### F-111 Kundenfelder mit Herkunft und Widerspruch (Phase 3c)
+- S `App\Services\Kundendaten\FeldHerkunft`, `DocumentIntakeService::applyExtractedToCustomer` (+ `feldherkunftErfassen`), `HealthFamilySetupService` (`herkunftErfassen`), `FamilyBundleService` (`widersprueche`); M `KundenFeldherkunft`; C `Admin\KundenFeldherkunftController`, `AdminController::customerUpdate`; Support `Kundendatenblatt` (`herkunft`), `Laendercode::code`; V `admin/partials/kundendaten*`, `family_member_card`, `customer_edit`
+- Tabelle `kunden_feldherkunft`; Spalten `customers.birth_country/nationality_code/health_insurance_status/health_insurance_start`, `customer_family.marital_status/nationality/nationality_code/birth_country`
+- Route `POST admin/customers/{id}/feldherkunft`
+- Test `KundenfelderHerkunftTest` · Status **ACTIVE** (05.12.2026) · Issue KI-147
+
 ## J. Entfernt / tot
 
 ### F-099 AI-Workflow-Engine
