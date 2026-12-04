@@ -189,6 +189,27 @@ und PHPStan) auf `main` gruen ist.
 - **Description** Ein Tag ist verschiebbar: wird das Fremd-Repository uebernommen, laeuft fremder Code mit `SSH_PRIVATE_KEY` und Root-Deploy auf dem Produktionsserver. Abhilfe: auf vollstaendigen Commit-SHA pinnen (Dependabot aktualisiert SHA-Pins) oder den SSH-Schritt ohne Fremd-Action schreiben. Nicht in diesem PR geaendert: der SHA muss gegen GitHub geprueft werden, das war in der Audit-Umgebung nicht erreichbar.
 - **Discovered** 12.11.2026
 
+### KI-145 - Aufenthaltsgestattung/Duldung unbekannt
+- **Category** correctness · **Severity** MEDIUM · **Status** FIXED (Typ) / OPEN (Felder)
+- **Location** `DokumentSignaturen`, `Document::AI_TYPES`
+- **Description** Zwei Handyfotos einer Aufenthaltsgestattung ergaben "sonstiges"; die OCR zerlegt die Ueberschrift ("nthaltsgestattund"). Typ jetzt ueber die Auflagen-Texte und die Etikett-MRZ "NAD<<" (gemessen: "vermutet"). Felder (Name, Geburtstag, Geburtsort "Ort; SYR", Anschrift) liest noch keine Vorlage - PR 3e.
+- **Test** `UniverselleErkennungTest::test_aufenthaltsgestattung_ueber_auflagen_trotz_zerlegter_ueberschrift`
+- **Discovered** 04.12.2026 (Betreiber-Upload)
+
+### KI-144 - Gehaltsabrechnung DATEV/ADP: Arbeitgeber, Geburtsdatum, Kasse fehlten
+- **Category** correctness · **Severity** HIGH · **Status** FIXED
+- **Location** `GehaltsabrechnungParser`
+- **Description** "Abrechnung der Brutto/Netto-Bezuege" war kein bekannter Titel; die Absenderzeile ("Firma*Strasse*PLZ Ort") wurde nicht gelesen; das Geburtsdatum steht nur zweistellig ("010193"); als Kasse wurde ein Beitragssatz-Feld gelesen. Jetzt Absenderzeile + Rechtsform, Geburtsjahr nur mit bestaetigender RVNR, Kasse aus der Namensliste.
+- **Test** `UniverselleErkennungVorlagenTest` (DATEV + Handyfoto + Gegenprobe ohne passende RVNR)
+- **Discovered** 04.12.2026 (Betreiber-Upload)
+
+### KI-143 - Heiratsurkunde als "Rechnung", Geburtsurkunde vom Foto nicht erkannt
+- **Category** correctness · **Severity** HIGH · **Status** FIXED
+- **Location** `HeuristicDocumentClassifier` (erster Treffer), `GeburtsurkundeParser`
+- **Description** Eine uebersetzte Heiratsurkunde mit angeheftetem Finanzamtsschreiben wurde ueber das erste passende Stichwort zur Rechnung; es gab weder Typ noch Parser. Die Geburtsurkunde vom Foto scheiterte an "Ort, Tag und Uhrzeit der Geburt" und an Beschriftungen mit EINEM Leerzeichen. Jetzt `HeiratsurkundeParser`, Punkte-Klassifikation mit Sicherheit, Seitenanalyse.
+- **Test** `HeiratsurkundeParserTest`, `UniverselleErkennungVorlagenTest::test_geburtsurkunde_vom_foto_mit_einfachem_leerzeichen`
+- **Discovered** 04.12.2026 (Betreiber-Upload)
+
 ### KI-142 - Familien-Anlage: Name eines Kindes, keine Transaktion
 - **Category** correctness · **Severity** HIGH · **Status** FIXED
 - **Location** `SmartDocumentUploadController::createCustomerFromDocuments`, Eingangs-Dialog
@@ -208,7 +229,7 @@ und PHPStan) auf `main` gruen ist.
 ### KI-140 - Mehrere Karten in einem Dokument
 - **Category** correctness · **Severity** HIGH · **Status** FIXED
 - **Location** `CompositeDocumentTemplateParser`, `LiestDeutscheAusweiskarte::mrzNamenszeile`
-- **Description** Adobe-Scan-Seiten mit Aufenthaltstitel UND Gesundheitskarte: der erste Parser gewann, die zweite Karte (Geburtsdatum, Anschrift) ging verloren. Vorder- und Rueckseite auf zwei Seiten erkannte der Ausweis-Parser zusammen gar nicht. "SHARK00" in der MRZ-Namenszeile liess die Rueckseite durchfallen.
+- **Description** Adobe-Scan-Seiten mit Aufenthaltstitel UND Gesundheitskarte: der erste Parser gewann, die zweite Karte (Geburtsdatum, Anschrift) ging verloren. Vorder- und Rueckseite auf zwei Seiten erkannte der Ausweis-Parser zusammen gar nicht. "JAK00" in der MRZ-Namenszeile liess die Rueckseite durchfallen.
 - **Fix (04.12.2026)**: bei einem Kartentreffer laufen die uebrigen Kartenparser auf dem ganzen Text UND je Seite; Ergebnis in `data.weitere_karten`, dieselbe Person ergaenzt nur LEERE Felder. 0/1 hinter Buchstaben in der MRZ-Namenszeile = O/I.
 - **Test** `FamilienKartenErkennungTest`
 - **Discovered** 04.12.2026
@@ -216,7 +237,7 @@ und PHPStan) auf `main` gruen ist.
 ### KI-139 - Karten auf farbigem Grund (CamScanner)
 - **Category** correctness · **Severity** HIGH · **Status** FIXED
 - **Location** `TesseractTextExtractor`, `DocumentAnalyzer`, `AufenthaltstitelParser::frontNames`
-- **Description** Normale OCR: "10 an ISSA" ohne Vornamen, "Raghad Issa er" - kein Parser griff.
+- **Description** Normale OCR: "10 an MUSTER" ohne Vornamen, "Lina Muster er" - kein Parser griff.
 - **Fix (04.12.2026)**: Ersatzlesung (`LiestErsatzfassung`): Schwarz-Weiss nach dem hellsten Farbkanal (Schwelle 110), PSM 6 - nur wenn kein Parser griff oder eine Karte ohne vollstaendigen Namen kam. Randrauschen vor/hinter Namen wird abgeschnitten.
 - **Test** `OcrErsatzlesungTest`, `FamilienKartenErkennungTest`
 - **Discovered** 04.12.2026

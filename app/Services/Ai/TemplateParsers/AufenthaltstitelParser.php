@@ -130,7 +130,7 @@ class AufenthaltstitelParser implements DocumentTemplateParser
         $surnameIdx = $this->lineIndex('/\b(?:NAMEN|SURNAMES?)\b/i');
         if ($surnameIdx !== null) {
             // Rauschen am Kartenrand (Hologramm, Kante) vorn und hinten weg:
-            // "A ISSA", "10 an ISSA", "Raghad ;" (Betreiber-Meldung
+            // "A MUSTER", "10 an MUSTER", "Lina ;" (Betreiber-Meldung
             // 04.12.2026, CamScanner-Scan).
             $vals = array_values(array_filter(array_map(
                 fn ($v) => $this->randRauschenWeg($v),

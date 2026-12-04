@@ -45,6 +45,8 @@ class Document extends Model
         // App\Services\Ai\Universal\DokumentSignaturen, nicht ueber Vorlagen.
         'heiratsurkunde' => ['label' => 'Heirats-/Eheurkunde', 'category' => 'identity'],
         'fiktionsbescheinigung' => ['label' => 'Fiktionsbescheinigung', 'category' => 'identity'],
+        'aufenthaltsgestattung' => ['label' => 'Aufenthaltsgestattung', 'category' => 'identity'],
+        'duldung' => ['label' => 'Duldung', 'category' => 'identity'],
         'schulbescheinigung' => ['label' => 'Schul-/Studienbescheinigung', 'category' => 'other'],
         'arbeitgeberbescheinigung' => ['label' => 'Arbeitgeberbescheinigung', 'category' => 'other'],
         'steuerbescheinigung' => ['label' => 'Steuer-Mitteilung (Steuer-ID/ELStAM)', 'category' => 'other'],

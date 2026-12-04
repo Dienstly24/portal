@@ -298,7 +298,7 @@ class GesundheitskarteParser implements DocumentTemplateParser
     private function namensteil(string $value): ?string
     {
         // Eine 0 bzw. 1 MITTEN in einem Buchstabenwort ist ein verlesenes
-        // o bzw. l ("Sharko0" -> "Sharkoo") - ein Name enthaelt keine
+        // o bzw. l ("Jako0" -> "Jakoo") - ein Name enthaelt keine
         // Ziffer. Ein Datum dahinter ist durch ein Leerzeichen getrennt und
         // bleibt unberuehrt.
         $value = (string) preg_replace_callback(
@@ -332,8 +332,8 @@ class GesundheitskarteParser implements DocumentTemplateParser
 
     /**
      * Eine Zeile als Vorderseiten-Name ("Vorname Nachname"); null, wenn sie
-     * keiner ist. OCR-Rauschen am ZEILENENDE ("Raghad Issa er", "Raghad
-     * Issa |") wird abgeschnitten: ein Name endet nie auf ein klein
+     * keiner ist. OCR-Rauschen am ZEILENENDE ("Lina Muster er", "Lina
+     * Muster |") wird abgeschnitten: ein Name endet nie auf ein klein
      * geschriebenes Kurzwort oder ein Sonderzeichen.
      */
     private function namenszeile(string $line): ?string

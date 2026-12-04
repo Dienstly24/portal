@@ -24,7 +24,7 @@ use Carbon\CarbonImmutable;
  *
  * ZUSAMMENGEFUEHRT wird eine Person ueber (in dieser Reihenfolge) dieselbe
  * Versichertennummer, denselben Namen, denselben Familiennamen mit
- * aehnlichem Vornamen (OCR: "Sharko" / "Sharkoo") - NIE, wenn
+ * aehnlichem Vornamen (OCR: "Jako" / "Jakoo") - NIE, wenn
  * Geburtsdatum oder Versichertennummer widersprechen. Ein Wert wird nie von
  * einer Person auf eine andere uebertragen; die Versichertennummer gehoert
  * immer nur der Karte, auf der sie steht.
@@ -209,7 +209,7 @@ class FamilyBundleService
         $out = [];
         foreach ($documents as $doc) {
             $typ = (string) ($doc->ai_type ?? '');
-            $data = $doc->ai_extracted ?? [];
+            $data = $doc->getAttribute('ai_extracted');
             if (! isset(self::BEZIEHUNGS_BELEGE[$typ]) || ! is_array($data) || ! is_array($data['person'] ?? null)) {
                 continue;
             }
@@ -430,7 +430,7 @@ class FamilyBundleService
                 $p[$feld] = $neu;
             } elseif ($feld === 'first_name' && mb_strlen((string) $neu) > mb_strlen((string) $p[$feld])
                 && $this->vornameAehnlich((string) $p[$feld], (string) $neu)) {
-                // "Sharko" (verlesen) gegen "Sharkoo": die vollstaendigere
+                // "Jako" (verlesen) gegen "Jakoo": die vollstaendigere
                 // Lesung gewinnt.
                 $p[$feld] = $neu;
             } elseif (in_array($feld, ['birth_date', 'gender', 'nationality'], true) && $p[$feld] !== $neu) {
@@ -498,7 +498,7 @@ class FamilyBundleService
             && filled($a['birth_date'] ?? null) && ($a['birth_date'] === ($b['birth_date'] ?? null));
     }
 
-    /** "Sharko" ~ "Sharkoo", "Mohamed" ~ "Mohammed" - hoechstens 2 Zeichen Abstand, Anfang gleich. */
+    /** "Jako" ~ "Jakoo", "Mohamed" ~ "Mohammed" - hoechstens 2 Zeichen Abstand, Anfang gleich. */
     private function vornameAehnlich(string $a, string $b): bool
     {
         $na = $this->norm($a);

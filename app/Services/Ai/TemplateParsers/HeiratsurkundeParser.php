@@ -21,7 +21,7 @@ use App\Support\PersonenName;
  *    und zwei Werte) wie in uebersetzten Urkunden.
  *
  * NIE RATEN: in der OCR stehen beide Namen mit EINEM Leerzeichen in einer
- * Zeile ("Sharkoo Almhamad Khaoula Al Awad"). Getrennt wird nur, wenn genau
+ * Zeile ("Omar Beispiel Lina Al Muster"). Getrennt wird nur, wenn genau
  * EINE Trennstelle zwei gueltige Namen ergibt (kein Name beginnt oder endet
  * mit einem Partikel wie "Al"); sonst bleiben die Namen leer und die
  * Zusammenfassung bittet um Pruefung.

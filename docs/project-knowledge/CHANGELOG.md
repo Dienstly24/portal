@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 04.12.2026 - Universelle Dokumentenerkennung, Phase 3a (Backend)
+
+- Task: Betreiber-Auftrag Phase 3 + MASTER DEVELOPMENT SPECIFICATION (Abschnitte 1-19); hier PR 3a, Fahrplan 3b-3g im Plan-Dokument.
+- Files: neu `app/Services/Ai/Universal/*` (7 Klassen), Support `Kennung`, `Krankenkassenname`, `Laendercode`, Parser `HeiratsurkundeParser`, M `ErkennungKorrektur`, Migration `2026_12_04_120000_universelle_erkennung`; geaendert `DocumentAnalyzer`, `GeburtsurkundeParser`, `GehaltsabrechnungParser`, `FamilyBundleService`, `Document` (Typen, fillable), `PersonenName::istPartikel` (public), `AppServiceProvider`; Tests + Fixtures (synthetisch); Doku.
+- Components: Dokumentanalyse (jedes Ergebnis traegt `data.erkennung`), Familienvorschlag (Urkunden belegen Beziehungen).
+- Database: Tabelle `erkennung_korrekturen` (Werte verschluesselt); Spalte `documents.customer_family_id` (uuid, nullable, FK `customer_family`, nullOnDelete).
+- API: keine neuen Routen. Neue Typen in `Document::AI_TYPES`: heiratsurkunde, aufenthaltsgestattung, duldung, fiktionsbescheinigung, schulbescheinigung, arbeitgeberbescheinigung, steuerbescheinigung, kontoauszug, versicherungsnachweis.
+- Side effects: Dokumente ohne Vorlage bekommen statt der Stichwort-Heuristik die Punkte-Klassifikation (Konfidenz 60/40/20 nach Sicherheit); ein "erkannter" Typ mit Name reicht auch bei langem Text fuer die kostenlose Stufe.
+- Tests: volle Suite SQLite + MySQL 8 lokal, phpstan/pint gruen; 3 von 4 Vorlagen-Tests scheitern gegen die alten Parser (Beweis). Echte Uploads (nicht im Repo) durch die Kette: siehe Messtabelle im Plan.
+- Result: ACTIVE.
+
 ## 04.12.2026 - Familienerkennung aus Kartenstapeln: Gesundheitskarte, Mehrfachkarten, Hauptperson nur mit Beleg
 
 - Task: Betreiber-Meldungen (DAK-Familie als Adobe-Scan, CamScanner-Karten) + Spezifikation "Intelligente Familienverwaltung und Krankenversicherungswechsel" + Phase 2 "Integration in das bestehende CRM".

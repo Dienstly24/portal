@@ -31,7 +31,9 @@ final class KorrekturWissen
             return;
         }
         try {
-            $erkennung = (array) (($document?->ai_extracted ?? [])[UniversalDocumentRecognizer::SCHLUESSEL] ?? []);
+            $daten = $document?->getAttribute('ai_extracted');
+            $erkennung = is_array($daten) && is_array($daten[UniversalDocumentRecognizer::SCHLUESSEL] ?? null)
+                ? $daten[UniversalDocumentRecognizer::SCHLUESSEL] : [];
             ErkennungKorrektur::create([
                 'document_id' => $document?->id,
                 'user_id' => $userId,

@@ -25,6 +25,8 @@ final class Merkmale
             'mrz_ar' => (bool) preg_match('/^A[RT]D<</m', $mrz),
             // TD3-Reisepass: "P<" + Staat, zweizeilig je 44 Zeichen.
             'mrz_td3' => (bool) preg_match('/^P[A-Z<][A-Z<]{3}[A-Z]+<<[A-Z<]{10,}/m', $mrz),
+            // Klebeetikett der Aufenthaltsgestattung: "NAD<<NAME<<VORNAME".
+            'mrz_gestattung' => (bool) preg_match('/^NAD<{1,2}[A-Z]+<<[A-Z]/m', $mrz),
             'kvnr' => Krankenversichertennummer::alleImText($text) !== [],
             'kassen_ik' => KassenIk::imText($text) !== null,
             'iban' => Kennung::ibansImText($text) !== [],

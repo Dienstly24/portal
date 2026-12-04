@@ -44,6 +44,20 @@ final class DokumentSignaturen
             'woerter' => ['81 abs' => 3, 'aufenthg' => 2, 'gilt als fortbestehend' => 3, 'gilt als erlaubt' => 3, 'auslaenderbehoerde' => 2, 'vorlaeufig' => 1],
             'merkmale' => [],
         ],
+        // Papierdokument mit Lichtbild und Klebeetikett (MRZ "NAD<<").
+        // Die OCR zerlegt die Ueberschrift auf Handyfotos fast immer
+        // ("nthaltsgestattund") - erkannt wird sie deshalb ueber die
+        // festen Auflagen-Texte des Vordrucks.
+        'aufenthaltsgestattung' => [
+            'titel' => ['aufenthaltsgestattung', 'bescheinigung ueber die meldung als asylsuchender', 'ankunftsnachweis'],
+            'woerter' => ['asylverfahren' => 3, 'asylverfahrens' => 3, 'asylantragstellung' => 3, 'raeumliche beschraenkung' => 3, 'wohnsitznahme' => 2, 'klebeetikett' => 2, 'klebeetiketts' => 2, 'erwerbstaetigkeit nicht gestattet' => 2, 'beschaeftigung nur erlaubt' => 2, 'ausstellende behoerde' => 1],
+            'merkmale' => ['mrz_gestattung' => 6],
+        ],
+        'duldung' => [
+            'titel' => ['duldung', 'bescheinigung ueber die aussetzung der abschiebung'],
+            'woerter' => ['aussetzung der abschiebung' => 4, '60a' => 3, 'ausreisepflichtig' => 3, 'erlischt mit der ausreise' => 2, 'raeumliche beschraenkung' => 1, 'wohnsitzauflage' => 1],
+            'merkmale' => [],
+        ],
         'reisepass' => [
             'titel' => ['reisepass', 'passport', 'passeport'],
             'woerter' => ['ausstellende behoerde' => 1, 'staatsangehoerigkeit' => 1, 'geburtsort' => 1],

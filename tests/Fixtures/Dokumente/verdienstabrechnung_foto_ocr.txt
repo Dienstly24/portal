@@ -1,0 +1,47 @@
+beispiel logistik
+
+Beispiel Logistik Werne GmbH
+Musterstr. 159368 Werne
+
+6502/405974
+Omar Beispiel
+
+Musterweg 7
+44145 Dortmund
+
+Bezeichnung Lohnart Betrag
+Festlohn 212 .317,86
+Brutto 699 532,20: *
+Lohnsteuer 710 275,75-
+Krankenversicherng 740 262, 79-
+
+Netto 899 611,75, *
+Überweisung 987 .674,75 *
+Einzugsstelle 061 AOK Rheinland/Hamburg
+Steueridentifikationsnummer: 12345678903
+
+Verdienstabrechnung
+
+Sorgfältig aufbewahren! Gilt als Verdienstbescheinigung.
+
+Abrechnung Monat Jahr Nr. Ter- min Zahlungs- monat Bezahlte Tage Urlaub genommen
+
+10.26/1 2 31,0
+
+Eintrittsdatum Steuer-Tage Kl. Kinder-Freibetr. Konfession
+
+12.01.26 30 1 0,0 vd
+
+Geburtsdatum SW-Tage Beitrags-Gruppe Kranken-Kasse Versicherungs-Nr.
+
+14.03.97 30 1111 061 13140397M014
+
+Abteilung Bank
+
+4775 Sparkasse Dortmund
+
+Kostenstelle IBAN
+
+0000000 DE89 3704 0044 0532 0130 00
+
+Entgeltbescheinigung nach Para.108 Absatz 3 Satz 1 der Gewerbeordnung

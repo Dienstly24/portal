@@ -1,0 +1,28 @@
+Geburtsurkunde
+Standesamt Musterstadt
+
+Registernummer G 12/2023
+
+Ort, Tag und Uhrzeitder Musterstadt, 09.02.2023,
+Geburt 18:26 Uhr
+
+Kind
+Geburtsname Beispiel
+
+Vorname(n) Lina
+Geschlecht weiblich
+
+ı. Mutter
+Familienname AL Muster
+
+Geburtsname
+Vorname(n) Hanan
+
+2. Vater
+Familienname Beispiel
+
+Geburtsname
+Vorname(n) Samir
+
+or, Tag Musterstadt, 15.02.2023
+Urkundsperson (Muster, Standesbeamtin)

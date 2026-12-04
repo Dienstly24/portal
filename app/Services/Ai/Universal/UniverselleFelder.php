@@ -8,6 +8,7 @@ use App\Support\FieldRecognition;
 use App\Support\Kennung;
 use App\Support\Krankenkassenname;
 use App\Support\Krankenversichertennummer;
+use App\Support\Laendercode;
 
 /**
  * Felder aus einem Dokument OHNE Vorlage - ueber das BESCHRIFTUNGS-
@@ -81,13 +82,20 @@ final class UniverselleFelder
             $person['birth_date'] = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
         }
 
-        if (($ort = $this->wert('(?:Geburtsort|Place of birth)')) !== null
-            && preg_match('/^'.self::NAME_WERT.'$/u', $ort)) {
+        // "Geburtsort: Aleppo; SYR" (Aufenthaltsgestattung): der Code nach
+        // dem Semikolon ist das GEBURTSLAND und gehoert nicht in den Ort.
+        $ort = $this->wert('(?:Geburtsort|Place of birth)');
+        if ($ort !== null && preg_match('/^(.+?)\s*[;,]\s*([A-Z]{3})$/u', $ort, $om) && Laendercode::istCode($om[2])) {
+            $ort = $om[1];
+        }
+        if ($ort !== null && preg_match('/^'.self::NAME_WERT.'$/u', $ort)) {
             $person['birth_place'] = $ort;
         }
         if (($nat = $this->wert('(?:Staatsangeh(?:ö|oe)rigkeit|Nationalit(?:ä|ae)t|Nationality)')) !== null
             && preg_match('/^\p{L}[\p{L}\-]{2,40}$/u', $nat)) {
-            $person['nationality'] = $nat;
+            // Dreibuchstaben-Code wie in der Akte ueblich als Landname
+            // (ReisepassMrzParser, Ausweiskarten); unbekannter Code bleibt roh.
+            $person['nationality'] = Laendercode::istCode($nat) ? (string) Laendercode::land($nat) : $nat;
         }
 
         // Anschrift nur hinter ihrer Beschriftung: "Anschrift: Musterweg 7,

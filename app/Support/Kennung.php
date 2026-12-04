@@ -88,8 +88,10 @@ final class Kennung
     public static function rentenversicherungsnummernImText(string $text): array
     {
         $gefunden = [];
-        if (preg_match_all('/(?<![A-Z0-9])(\d{8}[A-Z]\d{3})(?![A-Z0-9])/u', strtoupper($text), $m)) {
-            foreach ($m[1] as $nr) {
+        // Gedruckt auch gruppiert: "13 140397 M 014" (Bereich, Datum,
+        // Buchstabe, Serie+Pruefziffer) - je Gruppe hoechstens EIN Leerzeichen.
+        if (preg_match_all('/(?<![A-Z0-9])(\d{2} ?\d{6} ?[A-Z] ?\d{3})(?![A-Z0-9])/u', strtoupper($text), $m)) {
+            foreach (array_map(fn ($r) => str_replace(' ', '', $r), $m[1]) as $nr) {
                 if (self::rentenversicherungsnummer($nr) && ! in_array($nr, $gefunden, true)) {
                     $gefunden[] = $nr;
                 }

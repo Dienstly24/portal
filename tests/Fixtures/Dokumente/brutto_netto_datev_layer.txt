@@ -1,0 +1,31 @@
+44A/46G                    1000001/50140/0101
+Abrechnung der Brutto/Netto-Bezüge                                               für Oktober 2026                                                                                                11.11.2026 Blatt: 1
+Personal-Nr.      Geburtsdatum StKl Faktor             Ki.Frbtr. Konfession      Freibetrag jährl.   1    Freibetrag mtl.    1    DBA          Midijob              St.-Tg.      VJ Url. üb.       Url. Anspr.   Url.Tg.gen.      Resturlaub
+00101 140397 3                                          25                                                                                                          30
+SV-Nummer                         Krankenkasse                                                                          KK % 8 PGRS            BGRS           Um. SV-Tg.         Anw. Tage         Urlaub Tage   Krankh. Tg.      Fehlz. Tage
+13140397M014 EK DAK Gesundheit                                                                                      1780101 1111 2 30
+                                                                                                                                  Eintritt               Austritt                Anw. Std.         Urlaub Std.   Krankh. Std.     Fehlz. Std.
+                                                                                                                                  050826
+                                                                                                                                  Steuer-ID                          MFB 7                         Zeitlohn Std. Überstd.         Bez. Std.
+          Muster Schutz GmbH & Co. KG*Beispielstraße 10 - 12*40210 Düsseldorf                                                     86402735191                                                      17700                         17700
+                                                                                                          B/N
+          *Pers.-Nr. 00101*                                                                              46G                      Hinweise zur Abrechnung
+
+          Omar Beispiel
+          Musterweg 7
+          12345 Musterstadt
+
+
+
+Brutto-Bezüge
+Lohnart          Bezeichnung                                                                         Einheit 2                   Menge 3                       Faktor 3 Prozentsatz            St 4 SV 4 GB 5                         Betrag
+       201 Stundenlohn Vergütung                                                                     Std            177,00                               16,00                      L L J                               2.832,00
+
+                                                                                                                                                                                                                               Gesamt-Brutto
+Steuer/Sozialversicherung                                                                                                                                                                                               2.832,00
+St 4                   Steuer-Brutto                      Lohnsteuer                    Kirchensteuer             Solidaritätszuschlag                                                                           Steuerrechtliche Abzüge
+L                     2.83200                                3750                                                                                                                                                                37,50
+
+                                                                                                                                                                                                                            Netto-Verdienst
+Verdienstbescheinigung                                                                                            Netto-Bezüge/Netto-Abzüge                                                                             2.214,00
+Überweisung IBAN DE89 3704 0044 0532 0130 00

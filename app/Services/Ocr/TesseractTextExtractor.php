@@ -298,7 +298,7 @@ class TesseractTextExtractor implements LiestErsatzfassung, TextExtractorInterfa
     /**
      * Ersatzlesung fuer Karten auf FARBIGEM Grund (Betreiber-Meldung
      * 04.12.2026, CamScanner-Scans von Aufenthaltstitel und DAK-Karte): die
-     * normale Lesung lieferte "10 an ISSA" ohne Vornamen bzw. "Raghad Issa
+     * normale Lesung lieferte "10 an MUSTER" ohne Vornamen bzw. "Lina Muster
      * er" - kein Parser griff. Gelesen wird eine Schwarz-Weiss-Fassung, bei
      * der ein Bildpunkt nur dann Schrift ist, wenn ALLE drei Farbkanaele
      * dunkel sind (Maximum der Kanaele unter der Schwelle). Der gruene bzw.
