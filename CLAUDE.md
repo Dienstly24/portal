@@ -6052,6 +6052,61 @@ Plan, Fahrplan 3a-3g und Messung: `docs/UNIVERSELLE_DOKUMENTENERKENNUNG.md`.
   Vertragsart (Vollzeit/Midijob ...) wird aus der Abrechnung nicht
   abgeleitet. Test: `BeschaeftigungArbeitgeberTest`.
 
+## GKV-Modul Phase 1 (Betreiber-Entscheidungen 04.12.2026)
+
+Bestandsaufnahme + Abgleich mit der Master-Spezifikation:
+`docs/GKV_MODUL_BESTANDSAUFNAHME.md`. Grundsatz: das Modul ist ein ANBAU -
+keine zweite Kunden-, Dokument-, Mail- oder Provisionstabelle.
+
+- **KI-001 behoben (Blocker)**: `users.can_see_all_customers` Standard
+  `false`, bei allen Konten ausser `admin` auf 0 gesetzt (Sicherung der
+  betroffenen Konten vorher unter `storage/app/private/backups/
+  ki001-sichtbarkeit-*.json`). `manager` sieht weiterhin alles - ueber die
+  ROLLE, nicht das Flag.
+- **Tabellen**: `gkv_krankenkassen` (Universal-Engine: alles Kassen-
+  spezifische in `config` JSON, `zustaendig_user_id` = Queue),
+  `gkv_tarife`, `gkv_vermittlernummern`, `gkv_antraege`,
+  `gkv_antrag_verlauf` + `gkv_antrag_zuweisungen` (append-only),
+  `kunden_zugriffslog` (append-only). Startkassen KKH, VIACTIV, DAK, novitas
+  sind INAKTIV und ohne Kontaktdaten angelegt (keine erfundenen Daten) - der
+  Admin pflegt Antrag-E-Mail und Vermittler-IDs und schaltet sie dann aktiv.
+- **Vermittler-ID** (`VermittlerIdResolver`): eigene aktive Nummer des
+  Nutzers (Partner: `vermittler`, Personal: `mitarbeiter`) > aktive
+  Firmennummer der Kasse > `config('dienstly24.vermittler_id_default')`
+  (`GKV_VERMITTLER_ID_DEFAULT`) > Fehler, KEIN Antrag. Der Wert wird in
+  `vermittler_id_used` EINGEFROREN (Modell-Guard). ID-Wechsel (z.B. nach
+  Erlaubnis Paragraph 34d) = nur Config/Firmennummer aendern.
+  **Rechtlicher Stand**: die heute genutzte Vermittler-ID gehoert nicht
+  Dienstly24, die Erlaubnis wird erworben (Betreiber 04.12.2026); der
+  Abschnitt ROLLE TIPPGEBER gilt bis dahin unveraendert fuer alle Texte.
+- **Lebenszyklus** (`GkvAntrag::UEBERGAENGE`): entwurf -> bereit ->
+  in_pruefung -> genehmigt (setzt `approved_by`) -> versendet ->
+  bestaetigt -> abgeschlossen; in_pruefung -> entwurf;
+  genehmigt <-> versand_fehlgeschlagen; versendet -> abgelehnt.
+  `zurueckgezogen` nur admin, aus jedem Nicht-Endzustand. abgelehnt und
+  zurueckgezogen verlangen eine Begruendung (Service-Pruefung).
+- **EIN Schreibweg**: Status, `assigned_to`, `approved_by` aendert NUR
+  `GkvAntragService` (ein direktes `save()` wirft). Unveraenderlich nach dem
+  Anlegen: uuid, vorgangsnummer, customer_id, created_by, krankenkasse_id,
+  vermittler_id_used. Antraege werden nie geloescht (zurueckziehen).
+  Neu zuweisen: admin/manager, protokolliert; `created_by` bleibt.
+- **Sichtbarkeit** `GkvAntrag::sichtbarFuer($user)`: admin alles; Personal
+  NUR `created_by = ich ODER assigned_to = ich` (auch manager und
+  `can_see_all_customers` oeffnen hier NICHTS); Partner nur `partner_id` der
+  eigenen aktiven Partnerfirma; Kunden/deaktivierte Konten nichts. Anlegen
+  verlangt Portfolio-Zugriff (Personal) bzw. `customers.partner_id` =
+  eigene Firma (Partner); ein Versuch an fremden Kunden steht als
+  `fremdzugriff` im `kunden_zugriffslog`.
+- `antrag_daten` ist `encrypted:array` (Gesundheitsdaten). Das fertige PDF
+  kommt in Phase 2 nach `documents` (`pdf_dokument_id`), NICHT als BLOB in
+  die Antragszeile (Backups, Abfragen, eigene Zugriffskontrolle).
+- **Noch offen**: Oberflaeche (Queue, Pruefen, Admin-Pflege),
+  Partnerportal-Endpunkte (`/partner/gkv/...`, nur uuid, Signed URLs 5 Min),
+  Rechte je Kasse, PDF-Engine, Zuordnung der kv@-Mails, Security-Alerts.
+- Tests: `tests/Feature/Gkv/` (`VermittlerIdTest`,
+  `GkvAntragLebenszyklusTest`, `GkvIsolationTest`),
+  `Security/Ki001SichtbarkeitStandardTest`.
+
 ## Offene Themen / wartet auf den Betreiber
 
 - **SEC-1/SEC-2 Inbetriebnahme** (Code ist fertig und seit 03.09.2026

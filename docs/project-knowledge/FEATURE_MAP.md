@@ -360,6 +360,11 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Routen `POST admin/customers/{id}/beschaeftigungen`, `POST admin/customers/{id}/beschaeftigungen/{beschaeftigung}`
 - Test `BeschaeftigungArbeitgeberTest` · Status **ACTIVE** (06.12.2026) · Issue KI-148
 
+### F-113 GKV-Modul Phase 1: Kassen, Vermittler-IDs, Antrags-Lebenszyklus
+- S `App\Services\Gkv\GkvAntragService` (einziger Schreibweg fuer Status/Zuweisung), `VermittlerIdResolver` (eigene ID > Firmen-ID > `config('dienstly24.vermittler_id_default')` > Fehler); M `Gkv\GkvKrankenkasse`, `GkvTarif`, `GkvVermittlernummer`, `GkvAntrag` (Scope `sichtbarFuer`), `GkvAntragVerlauf`, `GkvAntragZuweisung`, `KundenZugriff`; Config `config/dienstly24.php`
+- Tabellen siehe DATABASE_MAP "GKV-Modul"; noch KEINE Routen/Oberflaeche (Phase 1 = Datenmodell + Regeln)
+- Tests `tests/Feature/Gkv/*` · Status **PARTIAL** (07.12.2026) - Oberflaeche, Partnerportal-Endpunkte, PDF-Engine, Postfach-Zuordnung folgen
+
 ## J. Entfernt / tot
 
 ### F-099 AI-Workflow-Engine

@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 07.12.2026 - GKV-Modul Phase 1 + KI-001
+
+- Task: Betreiber-Antworten 04.12.2026 auf die Bestandsaufnahme (`docs/GKV_MODUL_BESTANDSAUFNAHME.md`): KI-001 beheben (Blocker), Kassen/Tarife/Vermittler-IDs/Antraege anlegen.
+- Files: Migrationen `2026_12_07_100000_ki001_sichtbarkeit_standard_aus`, `2026_12_07_110000_gkv_modul_phase1`; Config `dienstly24.php`; M `Gkv\*`, `KundenZugriff`; S `Gkv\GkvAntragService`, `VermittlerIdResolver`, `GkvFehler`; Tests `tests/Feature/Gkv/*`, `Security/Ki001SichtbarkeitStandardTest`; Doku.
+- Components: Sichtbarkeit der Kunden (KI-001), neues GKV-Modul (noch ohne Oberflaeche).
+- Database: `users.can_see_all_customers` Standard false + Daten-Update (ausser admin, Sicherung vorher); neue Tabellen `gkv_krankenkassen`, `gkv_tarife`, `gkv_vermittlernummern`, `gkv_antraege`, `gkv_antrag_verlauf`, `gkv_antrag_zuweisungen`, `kunden_zugriffslog`; vier Startkassen inaktiv.
+- API: keine.
+- Side effects: Mitarbeiter-/Support-Konten mit gesetztem Flag sehen nach dem Deploy nur noch ihr Portfolio - Liste in der Sicherungsdatei, Freischaltung einzeln durch den Admin.
+- Tests: volle Suite SQLite (nur die 6 bekannten qpdf-Faelle der Testumgebung rot, wie vor der Aenderung), pint; phpstan in dieser Umgebung nicht installierbar (KI-018) - laeuft in der CI.
+- Result: ACTIVE (Datenmodell), Oberflaeche offen.
+
 ## 06.12.2026 - Universelle Dokumentenerkennung, Phase 3d (Arbeitgeber + Beschaeftigung)
 
 - Task: Fahrplan 3d (Master-Spezifikation Abschnitte 7, 8, 11).

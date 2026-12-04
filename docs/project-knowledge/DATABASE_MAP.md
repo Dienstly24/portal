@@ -11,7 +11,7 @@ Regeln fuer jede Schemaaenderung: siehe Abschnitt "Aenderungsregeln" unten.
 ### Identitaet & Zugang
 | Tabelle | Zweck / Hinweise |
 |---|---|
-| `users` | alle Konten; `role`, Einzelrechte `can_*`, 2FA-Felder, `must_change_password`, `portal_password_set_at`, `zugangslink_version` (Widerrufsstand aller Zugangslinks, KI-043), Provisionssaetze. **`can_see_all_customers` Default `true`** (-> KI-001) |
+| `users` | alle Konten; `role`, Einzelrechte `can_*`, 2FA-Felder, `must_change_password`, `portal_password_set_at`, `zugangslink_version` (Widerrufsstand aller Zugangslinks, KI-043), Provisionssaetze. `can_see_all_customers` Default `false` seit 07.12.2026 (KI-001) |
 | `password_reset_tokens`, `sessions` | Laravel-Standard (Session-Treiber `database`) |
 | `pending_registrations` | zweistufige Registrierung (SEC-1), Token als sha256 |
 | `substitutions` | Vertretungen (erweitern die Sichtbarkeit) |
@@ -63,6 +63,16 @@ Regeln fuer jede Schemaaenderung: siehe Abschnitt "Aenderungsregeln" unten.
 | `email_accounts`, `email_messages`, `email_logs`, `email_campaigns`, `message_templates` | Postfaecher, Versand, Newsletter, Vorlagen |
 | `internal_messages`, `internal_conversations(_participants/_messages)`, `internal_notifications` | Team-Chat, Glocke |
 | `announcements`, `appointments`, `tasks` | Ankuendigungen, Termine, Aufgaben (`tasks.type` String) |
+
+### GKV-Modul (Phase 1, 07.12.2026)
+| Tabelle | Zweck |
+|---|---|
+| `gkv_krankenkassen` | Kasse (uuid, Versandweg, Antrag-E-Mail, `zustaendig_user_id` = Queue, `config` JSON der Universal-Engine, `aktiv`). Startkassen KKH/VIACTIV/DAK/novitas inaktiv ohne Kontaktdaten |
+| `gkv_tarife` | Tarife je Kasse (restrictOnDelete) |
+| `gkv_vermittlernummern` | Vermittler-ID je Kasse, `inhaber_type` firma/mitarbeiter/vermittler, `inhaber_id` = users.id; UNIQUE ueber `link_key` (NULL-Regel 3) |
+| `gkv_antraege` | Antrag (uuid, `vorgangsnummer` GKV-JJJJ-NNNNN, `customer_id` UUID cascade, `created_by`/`assigned_to`/`approved_by`, `partner_id` UUID, `vermittler_id_used` EINGEFROREN, `status` 10 Werte, `antrag_daten` verschluesselt, `pdf_dokument_id` -> documents statt BLOB) |
+| `gkv_antrag_verlauf`, `gkv_antrag_zuweisungen` | append-only (Modell-Guard, nur `created_at`) |
+| `kunden_zugriffslog` | append-only Kundenschutz-Protokoll (view, download, fremdzugriff, anlegen ...), customer_id nullOnDelete |
 
 ### KI
 `ai_conversations` (Zustand/Uebergabe), `ai_conversation_events`, `ai_assistant_logs`

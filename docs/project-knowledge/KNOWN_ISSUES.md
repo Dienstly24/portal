@@ -141,7 +141,7 @@ Stand 23.09.2026 nach der ersten Reparaturrunde (Branch `claude/zen-sagan-xmewba
 | KI-003 | MEDIUM | security | Netzseite: keine Host-Firewall, Origin ungeprueft | OPEN (Betreiber) |
 | KI-009 | MEDIUM | legal | E-Signatur: Formerfordernis ungeklaert | OPEN (Betreiber) |
 | KI-013 | MEDIUM | ops | Worker und Cron nicht aus dem Repo belegbar | OPEN (Betreiber) |
-| KI-001 | LOW | security | `can_see_all_customers` Default `true` | OPEN (Betreiber-Entscheidung) |
+| KI-001 | LOW | security | `can_see_all_customers` Default `true` | FIXED (07.12.2026, Betreiber-Entscheidung 04.12.2026) |
 | KI-005 | LOW | feature-gap | BIMI: Zertifikat + Auslieferungsort | OPEN (Betreiber) |
 | KI-018 | LOW | maintenance | phpstan in netzbeschraenkter Umgebung nicht installierbar | OPEN (Umgehung belegt, siehe Eintrag) |
 | KI-007 | MEDIUM | ux-i18n | 21 Kundentexte ohne arabische Uebersetzung | FIXED |
@@ -862,7 +862,7 @@ und PHPStan) auf `main` gruen ist.
 - **Discovered** 30.09.2026 (Betreiber-Meldung mit echtem Dokument)
 
 ### KI-001 - `can_see_all_customers` Default `true`
-- **Category** security · **Severity** LOW · **Status** OPEN (Betreiber-Entscheidung)
+- **Category** security · **Severity** LOW · **Status** FIXED (07.12.2026)
 - **Location** `database/migrations/2026_07_06_180001_add_employee_fields.php:11`
 - **Description** Die Spalte hat `default(true)`. Das Mitarbeiter-Formular setzt den Wert ausdruecklich (Voreinstellung "Begrenzte Kunden", Audit UX-14) - der Default greift nur bei Wegen ohne ausdrueckliche Angabe (`admin:set-password` legt Admins an, die ohnehin alles sehen) und bei ALTkonten aus der Zeit vor UX-14.
 - **Root Cause** Historische Voreinstellung.
@@ -871,6 +871,7 @@ und PHPStan) auf `main` gruen ist.
 - **Dependencies** Portfolio-Logik (`User::canSeeAllCustomers`), Betreuer-Zuweisung
 - **Verification** Test: neues Konto ohne Angabe -> `false`; Auswertung der Altkonten auf dem Server.
 - **Discovered** 15.09.2026 (Audit) · **Last Verified** 23.09.2026 (Code)
+- **Fix** (07.12.2026, Betreiber: "Blocker fuer das GKV-Modul"): Migration `2026_12_07_100000_ki001_sichtbarkeit_standard_aus` - Standard `false`, Flag bei allen Konten ausser `admin` auf 0 (manager sieht weiter alles ueber die ROLLE; eine Rolle "supervisor" gibt es nicht). Vorher Sicherung der betroffenen Konten nach `storage/app/private/backups/ki001-sichtbarkeit-*.json` - wer das Flag wirklich braucht, bekommt es vom Admin einzeln zurueck. Test `Ki001SichtbarkeitStandardTest` (scheitert ohne die Migration).
 
 ### KI-002 - Turnstile in Produktion nicht belegt
 - **Category** ops/security · **Severity** HIGH · **Status** OPEN
