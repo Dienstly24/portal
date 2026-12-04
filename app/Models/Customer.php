@@ -543,6 +543,15 @@ class Customer extends Model
     public function consents(): HasMany { return $this->hasMany(CustomerConsent::class); }
     /** @return HasMany<CustomerFamily, $this> */
     public function family(): HasMany { return $this->hasMany(CustomerFamily::class); }
+    /**
+     * Beschaeftigungsverlauf (Phase 3d), juengste zuerst.
+     *
+     * @return HasMany<Beschaeftigung, $this>
+     */
+    public function beschaeftigungen(): HasMany
+    {
+        return $this->hasMany(Beschaeftigung::class)->orderByRaw("CASE WHEN status = 'aktiv' THEN 0 ELSE 1 END")->orderByDesc('eintritt')->orderByDesc('id');
+    }
 
     /**
      * Familienbeziehungen zu ANDEREN Kundenakten, ausgehend von diesem Kunden:

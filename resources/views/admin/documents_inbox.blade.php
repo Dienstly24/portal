@@ -502,9 +502,28 @@ window.docReview = (function() {
         { key: 'health_insurance', label: 'Krankenkasse / Versichertennummer', from: function(x) {
             var g = x.gesundheit || {};
             var parts = [g.health_insurance_company, g.health_insurance_number];
-            if (g.pension_number) parts.push('Renten-Nr. ' + g.pension_number);
+            if (g.pension_number) parts.push('SV-Nr. ' + g.pension_number);
             if (g.previous_insurer) parts.push('zuvor: ' + g.previous_insurer);
             return parts.filter(Boolean).join(' · ') || null;
+        } },
+        // Steuer-ID (Phase 3d): eigenes Feld, verdeckt angezeigt.
+        { key: 'tax_id', label: 'Steuer-ID', from: function(x) {
+            var t = get(x, 'person', 'tax_id');
+            return t ? (t.slice(0, 2) + '•••••••' + t.slice(-2)) : null;
+        } },
+        // Beschaeftigung + Arbeitgeber als eigene Einheit (Phase 3d).
+        { key: 'beschaeftigung', label: 'Beschäftigung', from: function(x) {
+            var b = x.beschaeftigung || {};
+            var ag = b.arbeitgeber || {};
+            if (!ag.name) return null;
+            var datum = function(d) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? (m[3] + '.' + m[2] + '.' + m[1]) : null; };
+            var parts = [ag.name];
+            if (b.eintritt) parts.push('Eintritt ' + datum(b.eintritt));
+            if (b.austritt) parts.push('Austritt ' + datum(b.austritt));
+            if (b.steuerklasse) parts.push('StKl ' + b.steuerklasse);
+            if (b.monatsstunden) parts.push(String(b.monatsstunden).replace('.', ',') + ' Std./Monat');
+            if (b.monat) parts.push('Abrechnung ' + b.monat.slice(5) + '/' + b.monat.slice(0, 4));
+            return parts.join(' · ');
         } },
         { key: 'iban', label: 'IBAN / Kontoinhaber / BIC', from: function(x) {
             var b = x.bank || {};
@@ -535,6 +554,9 @@ window.docReview = (function() {
         gender: ['person.gender'],
         email2: ['person.email'],
         occupation: ['person.occupation'],
+        tax_id: ['person.tax_id'],
+        health_insurance: ['gesundheit.health_insurance_company', 'gesundheit.pension_number'],
+        beschaeftigung: ['beschaeftigung.eintritt', 'beschaeftigung.monatsstunden'],
         iban: ['bank.iban']
     };
     var STATUS_RANK = { sicher: 0, fehlt: 1, pruefen: 2, widerspruch: 3 };

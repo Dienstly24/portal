@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ActivityReportController;
 use App\Http\Controllers\Admin\AiProviderController;
+use App\Http\Controllers\Admin\BeschaeftigungController;
 use App\Http\Controllers\Admin\ChannelController;
 use App\Http\Controllers\Admin\CompanySignatureAssetController;
 use App\Http\Controllers\Admin\ContractController as AdminContractController;
@@ -417,6 +418,11 @@ Route::middleware(['auth', 'role:admin,manager,support,employee'])->prefix('admi
     // Phase 3c: Herkunft/Widerspruch eines Kundenfelds entscheiden.
     Route::post('/customers/{id}/feldherkunft', [KundenFeldherkunftController::class, 'entscheiden'])
         ->middleware('throttle:60,1')->name('customer.feldherkunft');
+    // Phase 3d: Beschaeftigung / Arbeitgeber anlegen und aendern.
+    Route::post('/customers/{id}/beschaeftigungen', [BeschaeftigungController::class, 'speichern'])
+        ->middleware('throttle:60,1')->name('customer.beschaeftigung.store');
+    Route::post('/customers/{id}/beschaeftigungen/{beschaeftigung}', [BeschaeftigungController::class, 'speichern'])
+        ->whereNumber('beschaeftigung')->middleware('throttle:60,1')->name('customer.beschaeftigung.update');
     Route::put('/customers/{id}', [AdminController::class, 'customerUpdate'])->name('customer.update');
     // Kundenlöschung: NUR admin (employee/manager/support können nicht löschen)
     Route::delete('/customers/{id}', [AdminController::class, 'destroyCustomer'])->name('customers.delete')->middleware('role:admin');

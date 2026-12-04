@@ -136,9 +136,27 @@ class GehaltsabrechnungParser implements DocumentTemplateParser
                 $person = $this->validatedPerson($person);
             }
         }
-        $brutto = $this->amountAfter('Gesamtbrutto');
-        $netto = $this->firstAmount(['Gesamtnetto', 'Gesetzliches Netto', 'Netto-Verdienst', 'Auszahlungsbetrag']);
+        $brutto = $this->amountAfter('Gesamtbrutto') ?? $this->betragUnter('Gesamt-Brutto');
+        $netto = $this->firstAmount(['Gesamtnetto', 'Gesetzliches Netto', 'Netto-Verdienst', 'Auszahlungsbetrag'])
+            ?? $this->betragUnter('Netto-Verdienst');
         $month = $this->periodLabel();
+
+        // Phase 3d: die drei Nummern STRENG getrennt (Spec Abschnitt 7) -
+        // SV-Nummer (= Rentenversicherungsnummer) in gesundheit.pension_number,
+        // Steuer-ID in person.tax_id, die KV-Nummer nennt eine Abrechnung nicht.
+        $sv = $this->svNummer($person['birth_date'] ?? null);
+        if ($sv !== null) {
+            $health['pension_number'] = $sv;
+            $health = $this->validatedHealth($health);
+        }
+        $steuerId = Kennung::steuerIdImText($this->text());
+        if ($steuerId !== null) {
+            $person['tax_id'] = $steuerId;
+            $person = $this->validatedPerson($person);
+        }
+        $beschaeftigung = $this->validatedBeschaeftigung(
+            $this->beschaeftigung($person, $brutto, $month)
+        );
 
         $name = trim(($person['first_name'] ?? '').' '.($person['last_name'] ?? ''));
         return [
@@ -151,6 +169,8 @@ class GehaltsabrechnungParser implements DocumentTemplateParser
                 .($brutto !== null ? ' - Brutto '.number_format($brutto, 2, ',', '.').' EUR' : '')
                 .($netto !== null ? ' / Netto '.number_format($netto, 2, ',', '.').' EUR' : '')
                 .(isset($health['health_insurance_company']) ? ' - Krankenkasse '.$health['health_insurance_company'] : '')
+                .(isset($beschaeftigung['eintritt']) ? ' - Eintritt '.date('d.m.Y', (int) strtotime($beschaeftigung['eintritt'])) : '')
+                .(isset($beschaeftigung['monatsstunden']) ? ' - '.number_format($beschaeftigung['monatsstunden'], 2, ',', '.').' Std.' : '')
                 .' - Felder gratis aus der Abrechnung gelesen (ohne KI).',
             'title' => 'Entgeltabrechnung'.($name !== '' ? ' '.$name : ''),
             'data' => [
@@ -161,8 +181,235 @@ class GehaltsabrechnungParser implements DocumentTemplateParser
                 'bank' => $bank,
                 'personen' => [],
                 'energie' => [],
+                'beschaeftigung' => $beschaeftigung,
             ],
         ];
+    }
+
+    /**
+     * Beschaeftigungsdaten (Phase 3d): Personalnummer, Steuerklasse, Eintritt,
+     * Austritt, Stunden, Abrechnungsmonat, Brutto und der Arbeitgeber als
+     * eigener Block. Zwei Bauformen: beschriftet ("Steuerklasse: 1",
+     * "Eintrittsdatum 01.04.2024") und die DATEV-Tabelle, in der der Wert
+     * UNTER seiner Kopfzelle steht (Eintritt/Steuer-ID/Std.) oder als
+     * Wertzeile unter der Kopfzeile "Personal-Nr. Geburtsdatum StKl".
+     *
+     * @param  array<string, mixed>  $person
+     * @return array<string, mixed>
+     */
+    private function beschaeftigung(array $person, ?float $brutto, ?string $monat): array
+    {
+        $b = [];
+
+        // DATEV-Wertzeile: "00101 140397 3". Die Werte stehen NICHT unter
+        // ihren Kopfzellen (gemessen: StKl-Kopf Spalte 31, Wert Spalte 13) -
+        // gelesen wird deshalb der Reihe nach, und nur, wenn das zweite Feld
+        // das Geburtsdatum der Abrechnung ist (sonst waere die Zeile etwas
+        // anderes). Die Spalten dahinter (Ki.Frbtr., Konfession) lassen sich
+        // so nicht sicher zuordnen und bleiben leer.
+        $zeile = $this->datevWertzeile();
+        $geb = $person['birth_date'] ?? null;
+        if ($zeile !== null && is_string($geb) && date('dmy', (int) strtotime($geb)) === $zeile[1]) {
+            $b['personalnummer'] = $zeile[0];
+            $b['steuerklasse'] = $zeile[2];
+        }
+
+        // Beschriftete Bauform.
+        if (! isset($b['personalnummer'])
+            && preg_match('/\bPers(?:onal)?\.?[\s\-]*(?:Nr\.?|Nummer)\s*[:.]?\s*(\d{1,10})\b/iu', $this->text(), $m)) {
+            $b['personalnummer'] = $m[1];
+        }
+        if (! isset($b['steuerklasse'])
+            && preg_match('/\b(?:Steuerklasse|StKl\.?)\s*[:.]?\s+([1-6])(?![\d,.])/iu', $this->text(), $m)) {
+            $b['steuerklasse'] = $m[1];
+        }
+
+        $b['eintritt'] = $this->datumNach('Eintritt(?:sdatum)?|Beschäftigt seit|Betriebszugehörigkeit seit')
+            ?? $this->datumUnter('Eintritt');
+        $b['austritt'] = $this->datumNach('Austritt(?:sdatum)?') ?? $this->datumUnter('Austritt');
+
+        // Stunden im Monat: DATEV "Bez. Std." / "Zeitlohn Std." (17700 =
+        // 177,00), sonst die Menge der Lohnart "Std 177,00".
+        $std = $this->wertUnter('Bez. Std.', '\d{1,5}(?:,\d{2})?') ?? $this->wertUnter('Zeitlohn Std.', '\d{1,5}(?:,\d{2})?');
+        if ($std !== null) {
+            $b['monatsstunden'] = str_contains($std, ',') ? (float) str_replace(',', '.', $std) : ((int) $std) / 100;
+        } elseif (preg_match('/^\s*\d{2,4}\s+\p{L}[^\n]*?\s+Std\s+(\d{1,3},\d{2})\b/mu', $this->text(), $m)) {
+            $b['monatsstunden'] = (float) str_replace(',', '.', $m[1]);
+        }
+        if (preg_match('/\b(?:Wochenstunden|Wöchentl(?:\.|iche)\s+Arbeitszeit|Std\.?\s*\/\s*Woche)\s*[:.]?\s+(\d{1,2}(?:,\d{1,2})?)\b/iu', $this->text(), $m)) {
+            $b['wochenstunden'] = (float) str_replace(',', '.', $m[1]);
+        }
+
+        if ($monat !== null && preg_match('/^(\S+) (\d{4})$/u', $monat, $m)) {
+            $nr = ['januar' => 1, 'februar' => 2, 'märz' => 3, 'maerz' => 3, 'april' => 4, 'mai' => 5, 'juni' => 6,
+                'juli' => 7, 'august' => 8, 'september' => 9, 'oktober' => 10, 'november' => 11, 'dezember' => 12][mb_strtolower($m[1])] ?? null;
+            if ($nr !== null) {
+                $b['monat'] = sprintf('%s-%02d', $m[2], $nr);
+            }
+        }
+        $b['brutto'] = $brutto;
+
+        $name = $person['employer_name'] ?? null;
+        if (is_string($name) && $name !== '') {
+            $b['arbeitgeber'] = ['name' => $name] + $this->anschriftTeile((string) ($person['employer_address'] ?? ''));
+        }
+
+        return $b;
+    }
+
+    /**
+     * "Beispielstrasse 10 - 12, 40210 Duesseldorf" -> Strasse/Nr./PLZ/Ort.
+     * Laesst sich die Zeile nicht sicher zerlegen, bleiben die Teile leer.
+     *
+     * @return array<string, string>
+     */
+    private function anschriftTeile(string $anschrift): array
+    {
+        if (! preg_match('/^(?<s>.+?),\s*(?<plz>\d{5})\s+(?<ort>\p{L}[\p{L} .\-\/]*)$/u', trim($anschrift), $m)) {
+            return [];
+        }
+        $teile = ['plz' => $m['plz'], 'ort' => trim($m['ort'])];
+        if (preg_match('/^(?<str>\p{L}[\p{L} .\-]*?)\s+(?<nr>\d{1,4}\s?[a-zA-Z]?(?:\s*[\-\/]\s*\d{1,4}\s?[a-zA-Z]?)?)$/u', trim($m['s']), $s)) {
+            $teile['strasse'] = trim($s['str']);
+            $teile['hausnummer'] = (string) preg_replace('/\s*([\-\/])\s*/', '$1', trim($s['nr']));
+        }
+
+        return $teile;
+    }
+
+    /**
+     * SV-Nummer (Rentenversicherungsnummer): genau EINE gueltige im Text.
+     * Ist das Geburtsdatum bekannt, muss die Nummer es tragen (Stelle 3-8,
+     * TTMMJJ) - eine verlesene Ziffer faellt so auf, statt in die Akte zu
+     * wandern (dieselbe Regel wie bei der Mitgliedsbescheinigung).
+     */
+    private function svNummer(mixed $geburtsdatum): ?string
+    {
+        $rvnr = Kennung::rentenversicherungsnummernImText($this->text());
+        if (count($rvnr) !== 1) {
+            return null;
+        }
+        // Vergleichsdatum: das gelesene Geburtsdatum, sonst die
+        // Geburtsdatum-Spalte der DATEV-Wertzeile (TTMMJJ).
+        $soll = is_string($geburtsdatum) && $geburtsdatum !== ''
+            ? date('dmy', (int) strtotime($geburtsdatum))
+            : ($this->datevWertzeile()[1] ?? null);
+        if ($soll !== null && Kennung::geburtsdatumAusRvnr($rvnr[0]) !== $soll) {
+            return null;
+        }
+
+        return $rvnr[0];
+    }
+
+    /**
+     * DATEV-Wertzeile unter "Personal-Nr. Geburtsdatum StKl":
+     * [Personalnummer, TTMMJJ, Steuerklasse] - oder null.
+     *
+     * @return array{0:string,1:string,2:string}|null
+     */
+    private function datevWertzeile(): ?array
+    {
+        foreach ($this->lines as $i => $line) {
+            if (preg_match('/^\s*Personal-?Nr\.?\s+Geburtsdatum\s+StKl/iu', $line)) {
+                return preg_match('/^\s*(\d{3,10})\s+(\d{6})\s+([1-6])(?!\S)/', $this->lines[$i + 1] ?? '', $m)
+                    ? [$m[1], $m[2], $m[3]] : null;
+            }
+        }
+
+        return null;
+    }
+
+    /** Datum hinter einer Beschriftung ("Eintritt: 01.04.2024"). */
+    private function datumNach(string $labels): ?string
+    {
+        if (preg_match('/(?<![\p{L}\-])(?:'.$labels.')\s*[:.]?\s+(\d{1,2})\.(\d{1,2})\.(\d{4})\b/iu', $this->text(), $m)) {
+            return sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+        }
+
+        return null;
+    }
+
+    /**
+     * Datum UNTER einer Kopfzelle (DATEV: "Eintritt" / darunter "050826").
+     * Sechs Ziffern sind TTMMJJ; das Jahrhundert ergibt sich, weil ein
+     * Eintritt nicht mehr als ein Jahr in der Zukunft liegt.
+     */
+    private function datumUnter(string $kopf): ?string
+    {
+        $wert = $this->wertUnter($kopf, '\d{6}|\d{2}\.\d{2}\.\d{2,4}');
+        if ($wert === null) {
+            return null;
+        }
+        $ziffern = (string) preg_replace('/\D/', '', $wert);
+        if (strlen($ziffern) === 8) {
+            return sprintf('%s-%s-%s', substr($ziffern, 4, 4), substr($ziffern, 2, 2), substr($ziffern, 0, 2));
+        }
+        $jj = (int) substr($ziffern, 4, 2);
+        $jahr = 2000 + $jj > (int) date('Y') + 1 ? 1900 + $jj : 2000 + $jj;
+        $datum = sprintf('%04d-%s-%s', $jahr, substr($ziffern, 2, 2), substr($ziffern, 0, 2));
+
+        return checkdate((int) substr($ziffern, 2, 2), (int) substr($ziffern, 0, 2), $jahr) ? $datum : null;
+    }
+
+    /**
+     * Wert, der in einer der zwei Folgezeilen UNTER der Kopfzelle beginnt
+     * (Spaltenposition in Zeichen, nicht in Bytes, +-3 Zeichen Toleranz).
+     * Die Kopfzelle muss als eigenes Wort stehen ("Eintritt", nicht
+     * "Eintrittsdatum").
+     */
+    private function wertUnter(string $kopf, string $muster): ?string
+    {
+        foreach ($this->lines as $i => $line) {
+            if (! preg_match('/(?<![\p{L}.\-])'.preg_quote($kopf, '/').'(?![\p{L}])/u', $line, $k, PREG_OFFSET_CAPTURE)) {
+                continue;
+            }
+            $spalte = mb_strlen(substr($line, 0, $k[0][1]));
+            for ($j = $i + 1; $j <= $i + 2 && isset($this->lines[$j]); $j++) {
+                if (preg_match_all('/(?<!\S)('.$muster.')(?!\S)/u', $this->lines[$j], $w, PREG_OFFSET_CAPTURE)) {
+                    foreach ($w[1] as [$text, $byte]) {
+                        $pos = mb_strlen(substr($this->lines[$j], 0, $byte));
+                        if (abs($pos - $spalte) <= 3) {
+                            return $text;
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Betrag UNTER einer Beschriftung ("Gesamt-Brutto" / darunter
+     * "2.832,00"), rechtsbuendig: er muss den Bereich der Beschriftung
+     * ueberlappen.
+     */
+    private function betragUnter(string $label): ?float
+    {
+        foreach ($this->lines as $i => $line) {
+            if (! preg_match('/'.preg_quote($label, '/').'/u', $line, $k, PREG_OFFSET_CAPTURE)) {
+                continue;
+            }
+            $von = mb_strlen(substr($line, 0, $k[0][1]));
+            $bis = $von + mb_strlen($label);
+            for ($j = $i + 1; $j <= $i + 2 && isset($this->lines[$j]); $j++) {
+                if (preg_match_all('/(?<!\S)(\d{1,3}(?:\.\d{3})*,\d{2})(?!\S)/u', $this->lines[$j], $w, PREG_OFFSET_CAPTURE)) {
+                    foreach ($w[1] as [$text, $byte]) {
+                        $start = mb_strlen(substr($this->lines[$j], 0, $byte));
+                        $ende = $start + mb_strlen($text);
+                        if ($ende >= $von && $start <= $bis + 2) {
+                            return (float) str_replace(['.', ','], ['', '.'], $text);
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        return null;
     }
 
     /**

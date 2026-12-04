@@ -73,6 +73,8 @@ $auslaufendGesamt = $aktiveVertraege->filter(fn($c) => !empty($c->cancellation_d
 <div class="tab-section" id="tab-uebersicht">
 {{-- Kundendaten in Karten + Status/Schnellaktionen (Layout 27.11.2026). --}}
 @include('admin.partials.kundendaten', ['customer' => $customer, 'aktiveVertraege' => $aktiveVertraege])
+{{-- Phase 3d: Beschaeftigung / Arbeitgeber mit Verlauf. --}}
+@include('admin.partials.beschaeftigung', ['customer' => $customer])
 {{-- Vertragsstruktur Icons: Klick oeffnet die Vertraege-Registerkarte,
      gefiltert auf die gewaehlte Sparte (siehe openContractType()). --}}
 <style>
