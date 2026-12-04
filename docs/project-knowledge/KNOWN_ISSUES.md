@@ -31,6 +31,9 @@ Stand 23.09.2026 nach der ersten Reparaturrunde (Branch `claude/zen-sagan-xmewba
 | KI-117 | MEDIUM | cost/correctness | OCR (Seitenanalyse PSM 3) verlor auf Kartenfotos fast alle Felder - Gesundheitskarte lief zur KI | FIXED |
 | KI-118 | MEDIUM | correctness | Gesundheitskarten-Parser: exakte Ueberschrift verlangt, Beschriftungs-Rauschen als Name, Vornamen+Geburtsdatum in einer Zeile nicht gelesen | FIXED |
 | KI-119 | HIGH | legal/security | Kundenportal offen ohne Erlaubnis nach 34d GewO - globale serverseitige Sperre, Gast-Chat ohne Anmeldung | FIXED |
+| KI-145 | MEDIUM | correctness | Aufenthaltsgestattung/Duldung landeten als "sonstiges" (Ueberschrift auf Handyfotos von der OCR zerlegt); Typ jetzt erkannt, Felder folgen in 3e | FIXED (Typ) / OPEN (Felder) |
+| KI-144 | HIGH | correctness | Gehaltsabrechnung DATEV/Handyfoto: Arbeitgeber, Geburtsdatum und Kasse fehlten bzw. falsch | FIXED |
+| KI-143 | HIGH | correctness | Uebersetzte Heiratsurkunde wurde zur "Rechnung"; Geburtsurkunde vom Foto nicht erkannt | FIXED |
 | KI-142 | HIGH | correctness | Familien-Anlage aus dem Eingang: vorbelegter Name aus dem Ausweis eines KINDES ueberschrieb die gewaehlte Hauptperson (Akte auf das Kind, Nummer des Vaters); Anlage ohne Transaktion | FIXED |
 | KI-141 | HIGH | correctness | Familienvorschlag: "aeltester Mann" als Hauptversicherter - vorgeschlagen war ein Vierjaehriger; keine Belege, keine Warnungen | FIXED |
 | KI-140 | HIGH | correctness | Zwei Karten auf einer Seite bzw. Vorder-/Rueckseite auf zwei Seiten: nur die erste Karte wurde gelesen (Geburtsdatum, Anschrift weg) | FIXED |
