@@ -57,6 +57,7 @@
             @if($key === 'errors')
             <div style="margin-top:12px;">
                 <a href="{{ route('admin.errors') }}" class="sh-btn">Fehler einzeln ansehen →</a>
+                <a href="{{ route('admin.erkennung_korrekturen') }}" class="sh-btn">Erkennungs-Korrekturen →</a>
             </div>
             @endif
 

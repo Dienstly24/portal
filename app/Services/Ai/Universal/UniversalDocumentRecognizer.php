@@ -30,6 +30,9 @@ final class UniversalDocumentRecognizer
 {
     public const SCHLUESSEL = 'erkennung';
 
+    /** Sicherheit, nachdem ein Mitarbeiter den Typ bestaetigt/korrigiert hat. */
+    public const BESTAETIGT = 'bestaetigt';
+
     public const HINWEIS_UNBEKANNT = 'Unbekannter Dokumenttyp - manuelle Pruefung.';
 
     public function __construct(

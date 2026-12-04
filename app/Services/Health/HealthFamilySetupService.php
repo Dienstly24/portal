@@ -38,7 +38,7 @@ class HealthFamilySetupService
      * @param array{haupt_index:int,members?:list<array{index:int,status?:string,relation?:string}>,
      *              switch_reason:string,job_start?:?string,old_insurer?:?string,new_insurer:string,
      *              submitted_at?:?string,source_document_id?:?string,created_by?:?int} $options
-     * @return array{effective_date:string,contract_id:string,family_created:int,is_sonder:bool}
+     * @return array{effective_date:string,contract_id:string,family_created:int,is_sonder:bool,mitglieder:array<int,string>}
      */
     public function setup(Customer $customer, array $persons, array $options): array
     {
@@ -114,6 +114,9 @@ class HealthFamilySetupService
         // 4) Familienmitglieder anlegen (Mitarbeiter hat Status + Beziehung
         //    je Person entschieden; nicht ausgewaehlte werden uebersprungen).
         $created = 0;
+        // Personen-Index -> angelegtes Familienmitglied (fuer die Zuordnung
+        // der Dokumente dieser Person, documents.customer_family_id).
+        $mitglieder = [];
         foreach (($options['members'] ?? []) as $member) {
             $person = $persons[$member['index'] ?? -1] ?? null;
             if ($person === null || (int) ($member['index'] ?? -1) === (int) $options['haupt_index']) {
@@ -121,7 +124,7 @@ class HealthFamilySetupService
             }
             $status = in_array($member['status'] ?? null, array_keys(CustomerFamily::HEALTH_STATUS), true)
                 ? $member['status'] : 'familienversichert';
-            CustomerFamily::create([
+            $mitglied = CustomerFamily::create([
                 'customer_id' => $customer->id,
                 'name' => trim(($person['first_name'] ?? '').' '.($person['last_name'] ?? '')),
                 'relation' => $member['relation'] ?? 'Familienmitglied',
@@ -132,6 +135,7 @@ class HealthFamilySetupService
                 'health_insurance_number' => $person['health_insurance_number'] ?? null,
                 'health_insurance_start' => $effective->toDateString(),
             ]);
+            $mitglieder[(int) $member['index']] = (string) $mitglied->id;
             $created++;
         }
 
@@ -161,6 +165,7 @@ class HealthFamilySetupService
             'contract_id' => (string) $contract->id,
             'family_created' => $created,
             'is_sonder' => $this->calculator->isSonder($reason),
+            'mitglieder' => $mitglieder,
         ];
     }
 }
