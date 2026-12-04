@@ -4,6 +4,7 @@ namespace App\Services\Mailbox;
 
 use App\Models\EmailAccount;
 use App\Models\EmailMessage;
+use App\Services\Gkv\GkvPostfachService;
 use App\Services\Workflow\EmailWorkflowService;
 
 /**
@@ -143,6 +144,14 @@ class MailboxSyncService
 
                 // In die Akte übernehmen NUR bei bestätigter Zuordnung (H1).
                 $this->attachments->createDocuments($message->fresh());
+
+                // Kassen-Postfach (kv@): Zuordnung ueber die Vorgangsnummer.
+                // Darf den Postfach-Lauf nie stoppen.
+                try {
+                    app(GkvPostfachService::class)->verarbeite($message);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
             } catch (\Throwable $e) {
                 // Eine problematische Mail darf nie den ganzen Postfach-Lauf
                 // stoppen (Audit MAILBOX-1): protokollieren, ueberspringen. Die

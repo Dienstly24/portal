@@ -363,7 +363,13 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 ### F-113 GKV-Modul Phase 1: Kassen, Vermittler-IDs, Antrags-Lebenszyklus
 - S `App\Services\Gkv\GkvAntragService` (einziger Schreibweg fuer Status/Zuweisung), `VermittlerIdResolver` (eigene ID > Firmen-ID > `config('dienstly24.vermittler_id_default')` > Fehler); M `Gkv\GkvKrankenkasse`, `GkvTarif`, `GkvVermittlernummer`, `GkvAntrag` (Scope `sichtbarFuer`), `GkvAntragVerlauf`, `GkvAntragZuweisung`, `KundenZugriff`; Config `config/dienstly24.php`
 - Tabellen siehe DATABASE_MAP "GKV-Modul"; noch KEINE Routen/Oberflaeche (Phase 1 = Datenmodell + Regeln)
-- Tests `tests/Feature/Gkv/*` · Status **PARTIAL** (07.12.2026) - Oberflaeche, Partnerportal-Endpunkte, PDF-Engine, Postfach-Zuordnung folgen
+- Tests `tests/Feature/Gkv/*` · Status **ACTIVE** (Phase 1 07.12.2026, Phase 2 siehe F-114)
+
+### F-114 GKV-Modul Phase 2: Oberflaeche, PDF-Engine, kv@-Postfach, Provisionsabgleich, Sicherheit, Partner-API
+- C `Gkv\GkvAntragController`, `GkvKassenController`, `GkvPostfachController`, `GkvProvisionController`, `GkvSicherheitController`, `GkvDownloadController`, `GkvPartnerController`, `GkvPartnerApiController`; MW `GkvApiUeberwachung`
+- S `Gkv\GkvRechte`, `GkvFormularService`, `GkvAntragPdfService`, `Pdf\GkvPdfEngine`/`GkvPdfFeldleser`/`GkvFeldWerte`, `GkvVersandService`, `GkvPostfachService`, `GkvProvisionMatcher`, `GkvProvisionService`, `GkvWasserzeichen`, `SicherheitsMonitor`, `OffboardingService`
+- Routen `admin.gkv.*`, `gkv.dokument.datei`, `partner.gkv*`, `api.partner.gkv.*`; Doku `docs/GKV_MODUL_PHASE2.md` (inkl. Begruendung, warum Phase 3 nicht gebaut ist)
+- Tests `tests/Feature/Gkv/` (8 neue Klassen) · Status **ACTIVE** (07.12.2026)
 
 ## J. Entfernt / tot
 

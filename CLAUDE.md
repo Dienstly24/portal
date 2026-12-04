@@ -6100,12 +6100,58 @@ keine zweite Kunden-, Dokument-, Mail- oder Provisionstabelle.
 - `antrag_daten` ist `encrypted:array` (Gesundheitsdaten). Das fertige PDF
   kommt in Phase 2 nach `documents` (`pdf_dokument_id`), NICHT als BLOB in
   die Antragszeile (Backups, Abfragen, eigene Zugriffskontrolle).
-- **Noch offen**: Oberflaeche (Queue, Pruefen, Admin-Pflege),
-  Partnerportal-Endpunkte (`/partner/gkv/...`, nur uuid, Signed URLs 5 Min),
-  Rechte je Kasse, PDF-Engine, Zuordnung der kv@-Mails, Security-Alerts.
 - Tests: `tests/Feature/Gkv/` (`VermittlerIdTest`,
   `GkvAntragLebenszyklusTest`, `GkvIsolationTest`),
   `Security/Ki001SichtbarkeitStandardTest`.
+
+## GKV-Modul Phase 2 (07.12.2026)
+
+Vollstaendig in `docs/GKV_MODUL_PHASE2.md`. Kurzfassung:
+
+- **Oberflaeche** `/admin/gkv` (Controller `app/Http/Controllers/Gkv/`):
+  Antragsliste (nur sichtbare), Anlegen (auch aus der Kundenakte, Menue
+  "•••"), Akte mit Verlauf, Status, Zuweisung, Daten, PDF, Versand,
+  Nachrichten. Kein eigener Menuepunkt: der Bereich gehoert zu "Vertraege"
+  (Link in der Vertragsliste) - die Seitenleiste bleibt bei 16 Punkten.
+  Reiter: Kassen-Postfach (admin/manager), Provisionen
+  (`provisionen-verwalten`), Kassen + Sicherheit (admin).
+  Jede Antrags-Aktion laeuft ueber `authorizeAntrag()` (Scope
+  `sichtbarFuer`, fremd = 404 + `fremdzugriff`).
+- **Rechte je Kasse** `gkv_kasse_rechte` (`GkvRechte`): erstellen /
+  senden / genehmigen; admin ohne Zeile. Partner brauchen keins.
+- **PDF-Engine** (`Services/Gkv/Pdf`): AcroForm per Feldname, flache und
+  gescannte PDFs per Koordinaten-Stempel; Mapping-JSON mit Whitelist der
+  Quellen (`GkvFeldWerte`), Wiederholgruppen `{n}`, Bedingungen, Pflicht.
+  Fassungen unveraenderlich, Aktivieren NUR nach erfolgreichem Testlauf;
+  der Antrag friert die Fassung ein (`pdf_vorlage_id`). Ergebnis ist ein
+  internes Dokument der Kundenakte.
+- **Postfach kv@** (`GkvPostfachService`, eingehaengt in
+  `MailboxSyncService`): genau EINE Vorgangsnummer -> Verknuepfung +
+  Aufgabe + Glocke fuer `assigned_to`. NIE Antwort, NIE Statuswechsel (P4).
+  Antworten nur von Hand mit Recht `senden`.
+- **Provisionen** eigener Strang `gkv_provision_*` (Konfidenz
+  100/95/80/50/0, Name allein nie; jede Zeile menschlich bestaetigt;
+  Duplikatwarnung Antrag+Monat; Datei-Hash gegen Doppelimport).
+- **Sicherheit** `SicherheitsMonitor` + `sicherheits_alarme`:
+  Massenzugriff (>20 Akten/10 Min), Fremdzugriffe (>5/60 Min), neue IP,
+  Partner-API-Flut (>60/Min -> 429), Export-Versuch. Alarm = Glocke an alle
+  Admins. Haken: `KundenZugriff::created`, `ScopesCustomerAccess`,
+  `customerShow` (view), `ImportExportController::export`, Login-Listener.
+- **Downloads** nur signiert (5 Min, an den Nutzer gebunden), Wasserzeichen
+  "Heruntergeladen von: Name Datum Uhrzeit" auf jeder Seite, `no-store`.
+- **Offboarding** (`OffboardingService`, Hook in `User::updated` bei
+  `is_active` -> false fuer Nicht-Kunden): Sitzungen, Tokens, Links,
+  Vermittlernummern, Zustaendigkeit weg; offene Antraege an einen Admin.
+- **Partner**: `/partner/gkv` und JSON `/api/partner/gkv/*` - nur uuid, nur
+  eigene Kunden, Status in Partner-Sicht, Downloads nur signiert.
+- **Phase 3 bewusst nicht gebaut**: Kundenportal (KI-119 gesperrt),
+  Kassenvergleich (Tippgeber-Regel), Kassen-Reporting (P2) - Begruendung im
+  Phase-2-Dokument.
+- Betreiber: `GKV_POSTFACH` (Standard kv@dienstly24.de), optional
+  `GKV_ALARM_MASSENZUGRIFF`/`_FREMDZUGRIFF`/`_API_PRO_MINUTE`.
+- Tests: `GkvPdfEngineTest`, `GkvFormularUndPdfTest`, `GkvRechteTest`,
+  `GkvVersandUndPostfachTest`, `GkvProvisionTest`, `GkvSicherheitTest`,
+  `GkvPartnerApiTest`, `GkvOberflaecheTest`.
 
 ## Offene Themen / wartet auf den Betreiber
 

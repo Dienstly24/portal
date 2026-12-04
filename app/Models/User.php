@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Mail\PasswordResetMail;
+use App\Services\Gkv\OffboardingService;
 use App\Services\Matching\DuplicateDetectionService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -64,6 +65,15 @@ class User extends Authenticatable
         // Hinweis-Badge neu berechnet werden (Anlage/Loeschung laufen bereits
         // ueber das Customer-Modell). Nur Kundenkonten, nur bei echten
         // Aenderungen an Name/E-Mail - Login-/Rechte-Updates loesen nichts aus.
+        // Offboarding (GKV-Modul): wird ein Personal-/Partnerkonto deaktiviert,
+        // enden Sitzungen, Token und Links sofort; offene GKV-Antraege gehen
+        // an einen Admin. Die Kunden bleiben bei Dienstly24.
+        static::updated(function (self $user) {
+            if ($user->role !== 'customer' && array_key_exists('is_active', $user->getChanges()) && ! $user->is_active) {
+                app(OffboardingService::class)->ausfuehren($user);
+            }
+        });
+
         static::updated(function (self $user) {
             if ($user->role !== 'customer') {
                 return;

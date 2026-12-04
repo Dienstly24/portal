@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 07.12.2026 - GKV-Modul Phase 2 (Oberflaeche, PDF, Postfach, Provisionen, Sicherheit, Partner)
+
+- Task: Master-Spezifikation V2.0 Phase 2 + Betreiber-Entscheidungen 04.12.2026; Phase 3 dokumentiert, nicht gebaut (`docs/GKV_MODUL_PHASE2.md`).
+- Files: Migration `2026_12_07_120000_gkv_modul_phase2`; C `Gkv\*` (7), MW `GkvApiUeberwachung`; M `Gkv\GkvKassenKontakt`, `GkvKasseRecht`, `GkvFormular`, `GkvFormularVersion`, `GkvFormularTest`, `GkvAntragNachricht`, `GkvProvision*`, `SicherheitsAlarm`; S `Gkv\GkvRechte`, `GkvFormularService`, `GkvAntragPdfService`, `Pdf\*`, `GkvVersandService`, `GkvPostfachService`, `GkvProvisionMatcher`, `GkvProvisionService`, `GkvWasserzeichen`, `SicherheitsMonitor`, `OffboardingService`; Mails `GkvAntragMail`, `GkvAntwortMail`; Views `admin/gkv/*`, `partner/gkv`; Haken in `ScopesCustomerAccess`, `AdminController::customerShow`, `ImportExportController::export`, `MailboxSyncService`, `AppServiceProvider` (Login), `User`, `KundenZugriff`; Navigation (GKV unter "Vertraege").
+- Components: GKV-Modul, Kassen-Postfach, Partnerportal, Kundenakte (Menue), Sicherheit.
+- Database: neue Tabellen `gkv_kassen_kontakte`, `gkv_kasse_rechte`, `gkv_formulare`, `gkv_formular_versionen`, `gkv_formular_tests`, `gkv_antrag_nachrichten`, `gkv_provision_importe`, `gkv_provision_abgleich`, `gkv_provisionen`, `sicherheits_alarme`; `gkv_antraege` + `mitgliedsnummer`, FK `pdf_vorlage_id`. Nur additiv.
+- API: `/api/partner/gkv/*` (6 Endpunkte, Partner-Sitzung), `/gkv/dokumente/{uuid}` (signiert, 5 Min).
+- Side effects: Kundenakte-Aufrufe, Fremdzugriffe und Exporte koennen jetzt Admin-Alarme ausloesen; Deaktivieren eines Personal-/Partnerkontos beendet dessen Sitzungen und haengt offene GKV-Antraege um.
+- Tests: 8 neue Testklassen (41 Faelle) in `tests/Feature/Gkv/`; volle Suite SQLite (nur die 6 bekannten qpdf-Faelle der Testumgebung rot), pint; phpstan hier nicht installierbar (KI-018).
+- Result: ACTIVE (Kassen inaktiv bis zur Pflege durch den Admin).
+
 ## 07.12.2026 - GKV-Modul Phase 1 + KI-001
 
 - Task: Betreiber-Antworten 04.12.2026 auf die Bestandsaufnahme (`docs/GKV_MODUL_BESTANDSAUFNAHME.md`): KI-001 beheben (Blocker), Kassen/Tarife/Vermittler-IDs/Antraege anlegen.

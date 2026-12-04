@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ScopesCustomerAccess;
 use App\Jobs\ImportCustomersJob;
 use App\Models\ActivityLog;
 use App\Models\Customer;
+use App\Models\KundenZugriff;
 use App\Services\Import\CustomerCsvImporter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -110,6 +111,8 @@ class ImportExportController extends Controller
         ActivityLog::record('customers_exported', 'customer', null, [
             'count' => $basis()->count(),
         ]);
+        // P5 Kundenschutz: jeder Export geht als Alarm an die Admins
+        KundenZugriff::protokolliere(auth()->user(), null, 'export_attempt');
 
         $dateiname = 'kunden_'.date('Y-m-d').'.csv';
 

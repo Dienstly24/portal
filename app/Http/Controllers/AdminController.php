@@ -16,6 +16,7 @@ use App\Models\CustomerVehicle;
 use App\Models\CustomerView;
 use App\Models\DokumentPapierkorb;
 use App\Models\InternalMessage;
+use App\Models\KundenZugriff;
 use App\Models\Partner;
 use App\Models\Ticket;
 use App\Models\User;
@@ -322,6 +323,13 @@ class AdminController extends Controller
         // aktualisiert den Zeitstempel, damit das Dashboard die reale Reihenfolge
         // zeigt (nur Staff - Kunden erreichen diese Route nicht).
         if (auth()->user()?->isStaff()) {
+            // Append-only Zugriffsprotokoll (customer_views wird ueberschrieben
+            // und taugt nicht als Nachweis) - speist auch den Massenzugriffs-Alarm.
+            try {
+                KundenZugriff::protokolliere(auth()->user(), (string) $id, 'view');
+            } catch (\Throwable $e) {
+                report($e);
+            }
             CustomerView::updateOrCreate(
                 ['user_id' => auth()->id(), 'customer_id' => $id],
                 ['viewed_at' => now()]

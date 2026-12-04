@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Services\Gkv\SicherheitsMonitor;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
 /**
@@ -24,6 +26,8 @@ class KundenZugriff extends Model
     {
         static::updating(fn () => throw new LogicException('Das Zugriffsprotokoll ist unveraenderlich.'));
         static::deleting(fn () => throw new LogicException('Das Zugriffsprotokoll ist unveraenderlich.'));
+        // Jeder Eintrag laeuft durch die Sicherheitsueberwachung (Alarm an Admins).
+        static::created(fn (self $z) => app(SicherheitsMonitor::class)->nachZugriff($z));
     }
 
     public static function protokolliere(?User $user, ?string $customerId, string $aktion, ?int $antragId = null): self
@@ -41,5 +45,11 @@ class KundenZugriff extends Model
             'ip_adresse' => $request?->ip(),
             'user_agent' => $request ? mb_substr((string) $request->userAgent(), 0, 255) : null,
         ]);
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 }

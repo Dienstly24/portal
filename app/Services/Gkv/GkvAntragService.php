@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Gkv\GkvAntrag;
 use App\Models\Gkv\GkvAntragVerlauf;
 use App\Models\Gkv\GkvAntragZuweisung;
+use App\Models\Gkv\GkvFormular;
 use App\Models\Gkv\GkvKrankenkasse;
 use App\Models\Gkv\GkvTarif;
 use App\Models\KundenZugriff;
@@ -32,6 +33,9 @@ class GkvAntragService
     public function anlegen(User $user, Customer $kunde, GkvKrankenkasse $kasse, array $daten = [], ?GkvTarif $tarif = null): GkvAntrag
     {
         $partnerId = $this->darfFuerKundenAnlegen($user, $kunde);
+        if ($user->role !== 'partner') {
+            GkvRechte::pruefe($user, (int) $kasse->id, 'erstellen');
+        }
 
         if (! $kasse->aktiv) {
             throw new GkvFehler("{$kasse->name} ist nicht aktiv.");
@@ -53,6 +57,10 @@ class GkvAntragService
                 'krankenkasse_id' => $kasse->id,
                 'vermittler_id_used' => $vermittlerId,
                 'status' => 'entwurf',
+                // Formularfassung wird beim Anlegen EINGEFROREN: eine spaeter
+                // aktivierte Fassung aendert laufende Antraege nicht.
+                'pdf_vorlage_id' => GkvFormular::where('krankenkasse_id', $kasse->id)
+                    ->where('form_type', 'mitgliedsantrag')->value('aktive_version_id'),
                 // Queue der Kasse; ohne Zustaendigen bearbeitet ein Mitarbeiter
                 // seinen eigenen Antrag, ein Partner-Antrag wartet auf den Admin
                 'assigned_to' => $kasse->zustaendig_user_id ?? ($user->isStaff() ? $user->id : null),
@@ -95,6 +103,12 @@ class GkvAntragService
                 }
             } elseif (! in_array($neu, GkvAntrag::UEBERGAENGE[$alt] ?? [], true)) {
                 throw new GkvFehler("Wechsel von {$alt} nach {$neu} ist nicht erlaubt.");
+            }
+            if ($neu === 'genehmigt' && $alt === 'in_pruefung') {
+                GkvRechte::pruefe($user, (int) $antrag->krankenkasse_id, 'genehmigen');
+            }
+            if (in_array($neu, ['versendet', 'versand_fehlgeschlagen', 'bestaetigt', 'abgelehnt'], true)) {
+                GkvRechte::pruefe($user, (int) $antrag->krankenkasse_id, 'senden');
             }
             if (in_array($neu, GkvAntrag::BEGRUENDUNG_PFLICHT, true) && $notiz === '') {
                 throw new GkvFehler('Fuer diesen Status ist eine Begruendung Pflicht.');
@@ -185,10 +199,10 @@ class GkvAntragService
         return $praefix.str_pad((string) $nr, 5, '0', STR_PAD_LEFT);
     }
 
-    private function verlauf(GkvAntrag $antrag, User $user, string $aktion, ?string $von, ?string $zu, ?string $notiz = null): void
+    public function verlauf(GkvAntrag $antrag, ?User $user, string $aktion, ?string $von, ?string $zu, ?string $notiz = null): void
     {
         GkvAntragVerlauf::create([
-            'antrag_id' => $antrag->id, 'user_id' => $user->id, 'aktion' => $aktion,
+            'antrag_id' => $antrag->id, 'user_id' => $user?->id, 'aktion' => $aktion,
             'von_status' => $von, 'zu_status' => $zu, 'notiz' => $notiz,
         ]);
     }

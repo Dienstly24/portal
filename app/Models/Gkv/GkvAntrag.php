@@ -3,6 +3,7 @@
 namespace App\Models\Gkv;
 
 use App\Models\Customer;
+use App\Models\Document;
 use App\Models\Partner;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -70,7 +71,7 @@ class GkvAntrag extends Model
 
     private const NUR_UEBER_SERVICE = ['status', 'assigned_to', 'approved_by'];
 
-    protected $fillable = ['tarif_id', 'antrag_daten', 'beginn_datum', 'pdf_vorlage_id', 'pdf_dokument_id'];
+    protected $fillable = ['tarif_id', 'antrag_daten', 'beginn_datum', 'pdf_vorlage_id', 'pdf_dokument_id', 'mitgliedsnummer'];
 
     protected $hidden = ['antrag_daten'];
 
@@ -104,6 +105,9 @@ class GkvAntrag extends Model
                 if ($a->isDirty($feld)) {
                     throw new LogicException("Das Feld {$feld} eines GKV-Antrags ist unveraenderlich.");
                 }
+            }
+            if ($a->isDirty('pdf_vorlage_id') && $a->getOriginal('pdf_vorlage_id') !== null) {
+                throw new LogicException('Die Formularfassung eines Antrags ist eingefroren.');
             }
             if (! $a->serviceSchreibt) {
                 foreach (self::NUR_UEBER_SERVICE as $feld) {
@@ -191,5 +195,35 @@ class GkvAntrag extends Model
     public function zuweisungen(): HasMany
     {
         return $this->hasMany(GkvAntragZuweisung::class, 'antrag_id')->orderBy('id');
+    }
+
+    /** @return HasMany<GkvAntragNachricht, $this> */
+    public function nachrichten(): HasMany
+    {
+        return $this->hasMany(GkvAntragNachricht::class, 'antrag_id')->orderByDesc('id');
+    }
+
+    /** @return BelongsTo<GkvFormularVersion, $this> */
+    public function vorlage(): BelongsTo
+    {
+        return $this->belongsTo(GkvFormularVersion::class, 'pdf_vorlage_id');
+    }
+
+    /** @return BelongsTo<Document, $this> */
+    public function pdfDokument(): BelongsTo
+    {
+        return $this->belongsTo(Document::class, 'pdf_dokument_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function bearbeiter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function ersteller(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 }

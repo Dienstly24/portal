@@ -93,7 +93,8 @@
         class="btn btn-sm {{ $herkunft === $hk ? 'btn-primary' : 'btn-ghost' }}"
         title="{{ $hk === 'eigen' ? 'Von uns vermittelte und übernommene Verträge' : ($hk === 'fremd' ? 'Nicht über uns vermittelt – nur Dokumentation' : 'Eigen- und Fremdbestand') }}">{{ $hl }} ({{ $herkunftZaehler[$hk] ?? 0 }})</a>
     @endforeach
-    <a href="{{ route('admin.contracts.fremdbestand') }}" class="muted-xs" style="margin-left:auto;">📈 Fremdbestand – Übernahmepotenzial →</a>
+    <a href="{{ route('admin.gkv.index') }}" class="muted-xs" style="margin-left:auto;">🏥 GKV-Anträge →</a>
+    <a href="{{ route('admin.contracts.fremdbestand') }}" class="muted-xs">📈 Fremdbestand – Übernahmepotenzial →</a>
 </div>
 
 <div style="font-size:12.5px;border-radius:8px;padding:10px 14px;margin-bottom:16px;line-height:1.55;

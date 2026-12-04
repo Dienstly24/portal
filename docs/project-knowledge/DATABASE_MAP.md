@@ -73,6 +73,13 @@ Regeln fuer jede Schemaaenderung: siehe Abschnitt "Aenderungsregeln" unten.
 | `gkv_antraege` | Antrag (uuid, `vorgangsnummer` GKV-JJJJ-NNNNN, `customer_id` UUID cascade, `created_by`/`assigned_to`/`approved_by`, `partner_id` UUID, `vermittler_id_used` EINGEFROREN, `status` 10 Werte, `antrag_daten` verschluesselt, `pdf_dokument_id` -> documents statt BLOB) |
 | `gkv_antrag_verlauf`, `gkv_antrag_zuweisungen` | append-only (Modell-Guard, nur `created_at`) |
 | `kunden_zugriffslog` | append-only Kundenschutz-Protokoll (view, download, fremdzugriff, anlegen ...), customer_id nullOnDelete |
+| `gkv_kassen_kontakte` | Kontakte je Kasse, `rolle` antragseingang/rueckfragen/kundenservice |
+| `gkv_kasse_rechte` | Recht je Mitarbeiter+Kasse: `darf_erstellen`/`darf_senden`/`darf_genehmigen` (UNIQUE user+kasse) |
+| `gkv_formulare`, `gkv_formular_versionen`, `gkv_formular_tests` | Formular je Kasse+Art, unveraenderliche Fassungen (PDF-Pfad, Hash, `field_mapping`, `pdf_typ`), Testlaeufe; `aktive_version_id` nur nach Test `ok` |
+| `gkv_antraege` (Phase 2) | + `mitgliedsnummer`, `pdf_vorlage_id` -> Fassung, beim Anlegen eingefroren |
+| `gkv_antrag_nachrichten` | Verknuepfung Antrag <-> `email_messages` (uuid, UNIQUE), Richtung, `zuordnung` automatisch/manuell, Inhalt verschluesselt |
+| `gkv_provision_importe`, `gkv_provision_abgleich`, `gkv_provisionen` | GKV-Provisionsstrang: Datei (Hash), Zeilen mit Konfidenz/Status (Inhalt verschluesselt), bestaetigte Provision je Antrag+Monat |
+| `sicherheits_alarme` | Alarme (massenzugriff, fremdzugriffe, neue_ip, bulk_api, export_versuch), `dedupe_key` UNIQUE |
 
 ### KI
 `ai_conversations` (Zustand/Uebergabe), `ai_conversation_events`, `ai_assistant_logs`

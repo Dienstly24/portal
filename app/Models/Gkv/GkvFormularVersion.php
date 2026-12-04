@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Models\Gkv;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
+
+/**
+ * Eine Fassung eines Kassenformulars. Einmal angelegt, aendern sich PDF und
+ * Mapping NIE mehr - Antraege zeigen auf genau diese Fassung (pdf_vorlage_id).
+ * Eine neue Fassung ist eine neue Zeile.
+ */
+class GkvFormularVersion extends Model
+{
+    protected $table = 'gkv_formular_versionen';
+
+    public const TYPEN = ['acroform' => 'AcroForm (ausfuellbar)', 'flach' => 'Flach (Koordinaten)', 'scan' => 'Scan (Koordinaten)'];
+
+    protected $fillable = ['formular_id', 'version_nr', 'pdf_pfad', 'pdf_hash', 'pdf_typ', 'field_mapping', 'version_date', 'erstellt_von', 'notiz'];
+
+    protected function casts(): array
+    {
+        return ['field_mapping' => 'array', 'version_date' => 'date', 'freigegeben_at' => 'datetime'];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $v) {
+            foreach (['formular_id', 'version_nr', 'pdf_pfad', 'pdf_hash', 'pdf_typ', 'field_mapping'] as $feld) {
+                if ($v->isDirty($feld)) {
+                    throw new LogicException('Eine Formularfassung ist unveraenderlich - neue Fassung anlegen.');
+                }
+            }
+        });
+        static::deleting(fn () => throw new LogicException('Formularfassungen werden nie geloescht.'));
+    }
+
+    /** @return BelongsTo<GkvFormular, $this> */
+    public function formular(): BelongsTo
+    {
+        return $this->belongsTo(GkvFormular::class, 'formular_id');
+    }
+
+    /** @return HasMany<GkvFormularTest, $this> */
+    public function tests(): HasMany
+    {
+        return $this->hasMany(GkvFormularTest::class, 'version_id')->orderByDesc('id');
+    }
+
+    public function hatErfolgreichenTest(): bool
+    {
+        return $this->tests()->where('ergebnis', 'ok')->exists();
+    }
+}
