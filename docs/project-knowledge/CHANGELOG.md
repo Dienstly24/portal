@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 04.12.2026 - Universelle Dokumentenerkennung, Phase 3b (Pruefmaske des Vorgangs)
+
+- Task: Fahrplan 3b (Master-Spezifikation Abschnitte 7, 12, 14, 15).
+- Files: C `SmartDocumentUploadController`, `ErkennungKorrekturController` (neu); S `HealthFamilySetupService`, `UniversalDocumentRecognizer` (`BESTAETIGT`); Cmd `ErkennungKorrekturenAufraeumen` (neu); V `admin/documents_inbox`, `admin/erkennung_korrekturen` (neu), `admin/system_health`; `routes/web.php`, `routes/console.php`; Test `ErkennungVorgangTest`; Doku.
+- Components: Dokumenten-Eingang (Vorgang/Mehrfachauswahl), Familien-Anlage, Systemzustand.
+- Database: keine Migration (nutzt `documents.customer_family_id` und `erkennung_korrekturen` aus 3a).
+- API: `batch_preview`/Inbox-Meta liefern zusaetzlich `dokumente`, `beziehungen`, `typen`; Anlage-Antwort `health.mitglieder`; neue Routen `admin.documents.dokumenttyp`, `admin.erkennung_korrekturen`.
+- Side effects: ein bestaetigter/korrigierter Typ setzt `ai_type` sofort (auch fuer die Vertragsanlage); eine erneute Analyse erzeugt den Umschlag neu.
+- Tests: volle Suite SQLite + MySQL, phpstan/pint; Chromium Desktop 1366 px + iPhone 13: Liste, Typ-Korrektur (200, Etikett "bestaetigt"), Beleg-Etikett, Auswertungsseite, keine JS-Fehler.
+- Result: ACTIVE.
+
 ## 04.12.2026 - Universelle Dokumentenerkennung, Phase 3a (Backend)
 
 - Task: Betreiber-Auftrag Phase 3 + MASTER DEVELOPMENT SPECIFICATION (Abschnitte 1-19); hier PR 3a, Fahrplan 3b-3g im Plan-Dokument.

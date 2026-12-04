@@ -117,8 +117,8 @@ Analyse, dann logisch getrennte, pruefbare PRs. Abbildung:
 
 | PR | Inhalt | Spezifikation |
 |---|---|---|
-| **3a (dieser, geliefert)** | Universelle Schicht im Backend: Signaturen (25 Typen, neu u.a. Heiratsurkunde, Aufenthaltsgestattung, Duldung, Fiktionsbescheinigung, Arbeitgeber-/Schulbescheinigung, Steuer-Mitteilung, Kontoauszug, Versicherungsnachweis), Klassifikation mit Sicherheit (erkannt/vermutet/unbekannt + Alternativen), universelle Felder mit Pruefziffern (KVNR, IBAN, RVNR, Steuer-ID), Laendercode-Tabelle, Seitenanalyse mit Vorder-/Rueckseite, Umschlag `data.erkennung` an JEDEM Ergebnis, `HeiratsurkundeParser`, Nachbesserungen Geburtsurkunde (Foto) und Gehaltsabrechnung (DATEV/ADP), Familien-Beziehungen aus Urkunden (`FamilyBundleService::beziehungen`), Korrektur-Protokoll (`erkennung_korrekturen`, verschluesselt) + Vorschlaege, Spalte `documents.customer_family_id`. | 2, 3, 4, 5 (Kern), 6 (Laendercode, Geburtsort getrennt), 9 (Ehe belegt, nie automatisch familienversichert), 13 (Feldstatus), 14 (Erfassung) |
-| 3b | Vorgangs-Oberflaeche: je Dokument Typ/Sicherheit/Seiten/Person mit Korrektur (Typ, Person, Felder), Beziehungen in `buildBatchMeta`, Anlage verknuepft Dokumente mit Mitgliedern (`customer_family_id`) und protokolliert Korrekturen; Auswertungsseite + Aufraeum-Befehl. | 7, 12, 14, 15 |
+| **3a (geliefert, #449)** | Universelle Schicht im Backend: Signaturen (25 Typen, neu u.a. Heiratsurkunde, Aufenthaltsgestattung, Duldung, Fiktionsbescheinigung, Arbeitgeber-/Schulbescheinigung, Steuer-Mitteilung, Kontoauszug, Versicherungsnachweis), Klassifikation mit Sicherheit (erkannt/vermutet/unbekannt + Alternativen), universelle Felder mit Pruefziffern (KVNR, IBAN, RVNR, Steuer-ID), Laendercode-Tabelle, Seitenanalyse mit Vorder-/Rueckseite, Umschlag `data.erkennung` an JEDEM Ergebnis, `HeiratsurkundeParser`, Nachbesserungen Geburtsurkunde (Foto) und Gehaltsabrechnung (DATEV/ADP), Familien-Beziehungen aus Urkunden (`FamilyBundleService::beziehungen`), Korrektur-Protokoll (`erkennung_korrekturen`, verschluesselt) + Vorschlaege, Spalte `documents.customer_family_id`. | 2, 3, 4, 5 (Kern), 6 (Laendercode, Geburtsort getrennt), 9 (Ehe belegt, nie automatisch familienversichert), 13 (Feldstatus), 14 (Erfassung) |
+| **3b (geliefert)** | Vorgangs-Oberflaeche: je Dokument Typ/Sicherheit/Seiten/Person mit Korrektur (Typ, Person, Felder), Beziehungen in `buildBatchMeta`, Anlage verknuepft Dokumente mit Mitgliedern (`customer_family_id`) und protokolliert Korrekturen; Auswertungsseite + Aufraeum-Befehl. | 7, 12, 14, 15 |
 | 3c | Neue CRM-Felder mit Herkunft: Geburtsland, Staatsangehoerigkeitscode, SV-Nr., Steuer-ID (sichtbar/verdeckt), KV-Status, Versicherungsbeginn, Familienstand je Mitglied; Feld-Herkunft je Wert (Quelle, Status automatisch/bestaetigt/korrigiert/unklar/widerspruechlich), kein stilles Ueberschreiben, Konflikte sichtbar. | 6, 9, 11, 13 |
 | 3d | Arbeitgeber als eigene CRM-Einheit + Beschaeftigungshistorie (Eintritt/Austritt, Stunden, Abrechnungsmonat, Brutto); Gehaltsabrechnung liefert SV-Nr., Steuer-ID, Personalnummer, Steuerklasse, Eintritt, Stunden. Regressionsfall Abschnitt 7 als synthetischer Test. | 7, 8, 11 |
 | 3e | Ausweisdokumente vollstaendig: Aufenthaltsgestattung/Duldung/Visum als Vorlagen (Etikett-MRZ "NAD"), Vorder-+Rueckseite je Person zusammenfuehren, Abnahmetest Aufenthaltstitel. | 6, 10, 17 |
@@ -138,6 +138,26 @@ DB-Felder / welche Typen getestet / welche Tests / welche Grenzen".
 | Brutto/Netto-Abrechnung (DATEV) | kein Arbeitgeber, kein Geburtsdatum, falsche Kasse | Arbeitgeber + Anschrift, Geburtsdatum (ueber RVNR bestaetigt), Kasse, IBAN |
 | Verdienstabrechnung (Handyfoto) | Teilangaben | Name, Geburtsdatum, Arbeitgeber, Kasse, IBAN |
 | Aufenthaltsgestattung (2 Handyfotos) | "sonstiges" | "Aufenthaltsgestattung - vermutet" (Ueberschrift von der OCR zerlegt; erkannt an den Auflagen-Texten). Felder: noch keine - Vorlage folgt in 3e. |
+
+### Geliefert in 3b
+
+- Pruefmaske des Vorgangs: Liste "Erkannte Dokumente" - je Dokument Typ
+  (Auswahl), Sicherheit, Seiten mit Typ/Rolle, Person, Anzahl unsicherer
+  Angaben, Alternativen und Vorschlaege aus frueheren Korrekturen; Knopf
+  "Typ bestaetigen". Route `POST admin/documents/{id}/dokumenttyp`
+  (Sicherheit danach `bestaetigt`, Korrektur protokolliert).
+- Beziehungen aus Urkunden in `buildBatchMeta`; das Familien-Etikett nennt
+  den Beleg ("laut Heiratsurkunde").
+- Anlage: Dokumente, deren Hauptperson ein Familienmitglied ist, haengen
+  danach an diesem Mitglied (`documents.customer_family_id`;
+  `HealthFamilySetupService` liefert `mitglieder`). Abweichungen von
+  Hauptperson/Beziehung gegenueber dem Vorschlag werden protokolliert.
+- Auswertung `/admin/erkennung-korrekturen` (admin/manager, nur Zaehlungen
+  und Typen, nie Feld-/Personenwerte), verlinkt auf der Systemzustand-Seite;
+  `erkennung:korrekturen-aufraeumen` (taeglich 03:57, 365 Tage).
+- Grenze: Personenfelder sind in der Maske weiterhin ueber die bekannten
+  Wege korrigierbar (Namensfeld, Uebernahme-Auswahl); eine Feld-fuer-Feld-
+  Korrektur je Person mit Herkunft kommt mit den CRM-Feldern in 3c.
 
 ### Grenzen von 3a
 

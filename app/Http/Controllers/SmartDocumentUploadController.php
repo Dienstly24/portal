@@ -9,8 +9,11 @@ use App\Models\ActivityLog;
 use App\Models\Contract;
 use App\Models\Customer;
 use App\Models\Document;
+use App\Models\ErkennungKorrektur;
 use App\Models\User;
 use App\Services\Ai\DocumentAnalyzer;
+use App\Services\Ai\Universal\KorrekturWissen;
+use App\Services\Ai\Universal\UniversalDocumentRecognizer;
 use App\Services\CustomerCreation\CustomerAutoCreationService;
 use App\Services\CustomerCreation\DuplicateCustomerException;
 use App\Services\DocumentIntake\DocumentIntakeService;
@@ -833,6 +836,8 @@ class SmartDocumentUploadController extends Controller
                 'source_document_id' => (string) $primary->id,
                 'created_by' => auth()->id(),
             ]);
+            $this->dokumenteDenMitgliedernZuordnen($documents, $familyPersons, $health['mitglieder']);
+            $this->beziehungsKorrekturenErfassen($documents, $familyPersons, $familyInput);
         }
 
         foreach ($documents as $document) {
@@ -853,6 +858,55 @@ class SmartDocumentUploadController extends Controller
             'documents' => $documents->count(),
             'health' => $health,
         ]);
+    }
+
+    /**
+     * Ein Dokument, dessen HAUPTperson ein Familienmitglied ist (Ausweis des
+     * Kindes, Karte der Ehefrau), haengt danach an diesem Mitglied
+     * (documents.customer_family_id). Dokumente der Hauptperson und solche,
+     * die keiner Person eindeutig gehoeren, bleiben an der Akte.
+     *
+     * @param  Collection<int,Document>  $documents
+     * @param  list<array<string,mixed>>  $persons
+     * @param  array<int,string>  $mitglieder  Personen-Index => customer_family.id
+     */
+    private function dokumenteDenMitgliedernZuordnen(Collection $documents, array $persons, array $mitglieder): void
+    {
+        foreach ($mitglieder as $index => $mitgliedId) {
+            $eigene = (array) ($persons[$index]['eigene_dokumente'] ?? []);
+            foreach ($documents as $document) {
+                if (in_array((string) $document->id, $eigene, true)) {
+                    $document->forceFill(['customer_family_id' => $mitgliedId])->save();
+                }
+            }
+        }
+    }
+
+    /**
+     * Weicht die Beziehung, die der Mitarbeiter gewaehlt hat, vom Vorschlag
+     * ab, ist das eine Korrektur - sie wird protokolliert (nur Feldname und
+     * Werte, verschluesselt), nie automatisch auf andere Vorgaenge angewandt.
+     *
+     * @param  Collection<int,Document>  $documents
+     * @param  list<array<string,mixed>>  $persons
+     * @param  array<string,mixed>  $familyInput
+     */
+    private function beziehungsKorrekturenErfassen(Collection $documents, array $persons, array $familyInput): void
+    {
+        $service = app(FamilyBundleService::class);
+        $vorschlag = $service->vorschlag($persons, $service->beziehungen($documents, $persons));
+        $wissen = app(KorrekturWissen::class);
+        $primary = $documents->first();
+        if ((int) $familyInput['haupt_index'] !== $vorschlag['haupt_index'] && $vorschlag['haupt_index'] !== null) {
+            $wissen->erfasse($primary, ErkennungKorrektur::ART_PERSON, 'hauptperson', $vorschlag['haupt_index'], (int) $familyInput['haupt_index'], auth()->id());
+        }
+        foreach ((array) ($familyInput['members'] ?? []) as $m) {
+            $i = (int) ($m['index'] ?? -1);
+            $vorgeschlagen = $vorschlag['beziehung'][$i] ?? null;
+            if ($vorgeschlagen !== null && filled($m['relation'] ?? null)) {
+                $wissen->erfasse($primary, ErkennungKorrektur::ART_ZUORDNUNG, 'beziehung', $vorgeschlagen, (string) $m['relation'], auth()->id());
+            }
+        }
     }
 
     /**
@@ -1126,7 +1180,10 @@ class SmartDocumentUploadController extends Controller
         // Familien-Erkennung: >= 2 Personen im Vorgang -> die UI bietet den
         // Krankenkassen-Fall an (Haupt-Frage, Wechsel, Stichtag).
         $persons = $familyService->detectPersons($group);
-        $vorschlag = count($persons) >= 2 ? $familyService->vorschlag($persons) : null;
+        // Urkunden (Heirat, Geburt) belegen Beziehungen - auch bei
+        // verschiedenen Familiennamen (Phase 3, data.erkennung).
+        $beziehungen = count($persons) >= 2 ? $familyService->beziehungen($group, $persons) : [];
+        $vorschlag = count($persons) >= 2 ? $familyService->vorschlag($persons, $beziehungen) : null;
 
         return [
             'ids' => $group->pluck('id')->values()->all(),
@@ -1150,7 +1207,111 @@ class SmartDocumentUploadController extends Controller
             // abgelesenen Stand anzeigen (sonst blieb der Hinweisblock im
             // Batch-Modus immer aus - dem merged-Objekt fehlt ein ai_type).
             'has_meter_photo' => $group->contains(fn ($d) => $d->ai_type === 'zaehlerfoto'),
+            'beziehungen' => $beziehungen,
+            // Je Dokument: erkannter Typ mit Sicherheit, Seiten und die
+            // Person, der es gehoert - die Pruefmaske zeigt das als Liste
+            // und erlaubt die Korrektur des Typs.
+            'dokumente' => $group->map(fn ($d) => $this->dokumentUebersicht($d, $persons))->values()->all(),
+            'typen' => collect(Document::AI_TYPES)->map(fn ($t) => $t['label'])->all(),
         ];
+    }
+
+    /**
+     * Erkennungs-Uebersicht EINES Dokuments fuer die Pruefmaske (aus dem
+     * Umschlag data.erkennung; aeltere Analysen ohne Umschlag liefern nur
+     * den Typ).
+     *
+     * @param  list<array<string,mixed>>  $persons
+     * @return array<string,mixed>
+     */
+    private function dokumentUebersicht(Document $d, array $persons): array
+    {
+        $daten = $d->getAttribute('ai_extracted');
+        $e = is_array($daten) && is_array($daten[UniversalDocumentRecognizer::SCHLUESSEL] ?? null)
+            ? $daten[UniversalDocumentRecognizer::SCHLUESSEL] : [];
+        $typ = (string) ($d->ai_type ?: 'sonstiges');
+        $person = null;
+        foreach ($persons as $i => $p) {
+            if (in_array((string) $d->id, (array) ($p['eigene_dokumente'] ?? []), true)) {
+                $person = $i;
+                break;
+            }
+        }
+        $felder = is_array($e['felder'] ?? null) ? $e['felder'] : [];
+
+        return [
+            'id' => (string) $d->id,
+            'file_name' => (string) $d->file_name,
+            'typ' => $typ,
+            'typ_label' => isset(Document::AI_TYPES[$typ]) ? Document::AI_TYPES[$typ]['label'] : $typ,
+            'sicherheit' => (string) ($e['sicherheit'] ?? ($typ === 'sonstiges' ? 'unbekannt' : 'vermutet')),
+            'quelle' => $e['quelle'] ?? null,
+            'alternativen' => $this->alternativTypen((array) ($e['alternativen'] ?? [])),
+            'seiten' => array_values(array_filter((array) ($e['seiten'] ?? []), 'is_array')),
+            'hinweise' => array_values(array_filter((array) ($e['hinweise'] ?? []), 'is_string')),
+            'vorschlaege' => array_values(array_filter((array) ($e['vorschlaege'] ?? []), 'is_array')),
+            'felder_pruefen' => count(array_filter($felder, fn ($f) => is_array($f) && in_array($f['status'] ?? null, ['pruefen', 'widerspruch'], true))),
+            'person_index' => $person,
+        ];
+    }
+
+    /**
+     * Nur bekannte Typen, mit Anzeigenamen.
+     *
+     * @param  array<mixed>  $alternativen
+     * @return list<array{typ: string, label: string}>
+     */
+    private function alternativTypen(array $alternativen): array
+    {
+        $out = [];
+        foreach ($alternativen as $a) {
+            $typ = is_array($a) ? (string) ($a['typ'] ?? '') : '';
+            if (isset(Document::AI_TYPES[$typ])) {
+                $out[] = ['typ' => $typ, 'label' => Document::AI_TYPES[$typ]['label']];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Mitarbeiter korrigiert oder bestaetigt den Dokumenttyp. Die Korrektur
+     * wird protokolliert (KorrekturWissen) und spaeter als VORSCHLAG fuer
+     * Dokumente derselben Bauform angeboten - nie automatisch angewandt.
+     */
+    public function dokumenttyp(Request $request, $id)
+    {
+        $this->validateJson($request, ['typ' => 'required|string|in:'.implode(',', array_keys(Document::AI_TYPES))]);
+        $document = Document::findOrFail($id);
+        $this->authorizeDocument($document);
+
+        $alt = (string) ($document->ai_type ?: 'sonstiges');
+        $neu = (string) $request->input('typ');
+        app(KorrekturWissen::class)->erfasse($document, ErkennungKorrektur::ART_TYP, null, $alt, $neu, auth()->id());
+
+        $daten = $document->getAttribute('ai_extracted');
+        $daten = is_array($daten) ? $daten : [];
+        $e = is_array($daten[UniversalDocumentRecognizer::SCHLUESSEL] ?? null) ? $daten[UniversalDocumentRecognizer::SCHLUESSEL] : [];
+        $e['typ'] = $neu;
+        $e['sicherheit'] = UniversalDocumentRecognizer::BESTAETIGT;
+        $e['bestaetigt_von'] = auth()->id();
+        $e['hinweise'] = [];
+        if ($alt !== $neu) {
+            $e['korrigiert_von_typ'] = $alt;
+        }
+        $daten[UniversalDocumentRecognizer::SCHLUESSEL] = $e;
+        $document->forceFill([
+            'ai_type' => $neu,
+            'ai_extracted' => $daten,
+            'updated_by' => auth()->id(),
+        ])->save();
+
+        return response()->json([
+            'ok' => true,
+            'typ' => $neu,
+            'typ_label' => Document::AI_TYPES[$neu]['label'],
+            'sicherheit' => UniversalDocumentRecognizer::BESTAETIGT,
+        ]);
     }
 
     /**

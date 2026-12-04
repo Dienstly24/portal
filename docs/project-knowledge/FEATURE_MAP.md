@@ -343,6 +343,11 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - `app/Services/Ai/Universal/` (`DokumentSignaturen`, `Merkmale`, `UniverselleKlassifikation`, `Seitenanalyse`, `UniverselleFelder`, `UniversalDocumentRecognizer`, `KorrekturWissen`); Support `Kennung`, `Krankenkassenname`, `Laendercode`; Parser `HeiratsurkundeParser` (neu), `GeburtsurkundeParser`, `GehaltsabrechnungParser`; S `DocumentAnalyzer` (Umschlag `data.erkennung`), `FamilyBundleService::beziehungen`; M `ErkennungKorrektur`; DB `erkennung_korrekturen`, `documents.customer_family_id`
 - Tests `UniverselleErkennungTest`, `UniverselleErkennungVorlagenTest`, `HeiratsurkundeParserTest` · Status **ACTIVE** (04.12.2026) · Issues KI-143..KI-145 · Fahrplan 3b-3g in `docs/UNIVERSELLE_DOKUMENTENERKENNUNG.md`
 
+### F-110 Pruefmaske des Vorgangs mit Erkennung (Phase 3b)
+- C `SmartDocumentUploadController` (`buildBatchMeta`: `dokumente`, `beziehungen`, `typen`; `dokumenttyp`; `dokumenteDenMitgliedernZuordnen`, `beziehungsKorrekturenErfassen`), `ErkennungKorrekturController`; S `HealthFamilySetupService` (`mitglieder`); Cmd `erkennung:korrekturen-aufraeumen`; V `admin/documents_inbox` (Block "Erkannte Dokumente"), `admin/erkennung_korrekturen`, `admin/system_health` (Link)
+- Routen `POST admin/documents/{id}/dokumenttyp`, `GET admin/erkennung-korrekturen`
+- Test `ErkennungVorgangTest` · Status **ACTIVE** (04.12.2026) · Issue KI-146
+
 ## J. Entfernt / tot
 
 ### F-099 AI-Workflow-Engine

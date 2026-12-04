@@ -35,6 +35,7 @@ use App\Http\Controllers\EmailAccountController;
 use App\Http\Controllers\EmailInboxController;
 use App\Http\Controllers\EmailMarketingController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\ErkennungKorrekturController;
 use App\Http\Controllers\ErrorEventController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImportExportController;
@@ -680,6 +681,10 @@ Route::middleware(['auth', 'role:admin,manager,support,employee'])->prefix('admi
     // in einer Transaktion) - zugeordnete Kundendokumente bleiben unberuehrt.
     Route::post('/documents/bulk-delete', [SmartDocumentUploadController::class, 'bulkDelete'])
         ->middleware('throttle:300,10')->name('documents.bulk_delete');
+    // Dokumenttyp korrigieren/bestaetigen (Pruefmaske des Vorgangs); die
+    // Korrektur wird als Vorschlags-Wissen protokolliert.
+    Route::post('/documents/{id}/dokumenttyp', [SmartDocumentUploadController::class, 'dokumenttyp'])
+        ->middleware('throttle:600,10')->name('documents.dokumenttyp');
     Route::post('/documents/{id}/reanalyze', [SmartDocumentUploadController::class, 'reanalyze'])
         ->middleware('throttle:300,10')->name('documents.reanalyze');
     // Diagnose: der TATSAECHLICH erkannte Text. Er steht VOR der Route
@@ -1183,6 +1188,9 @@ Route::middleware(['auth', 'role:admin,manager,support,employee'])->prefix('admi
         // Fehlerliste: was geht im Betrieb wirklich kaputt.
         Route::get('/fehler', [ErrorEventController::class, 'index'])
             ->name('errors');
+        // Wo irrt die Dokumentenerkennung? (nur lesend, nur Zaehlungen/Typen)
+        Route::get('/erkennung-korrekturen', [ErkennungKorrekturController::class, 'index'])
+            ->name('erkennung_korrekturen');
         Route::post('/fehler/{id}/erledigt', [ErrorEventController::class, 'resolve'])
             ->name('errors.resolve');
         Route::post('/fehler/{id}/wieder-oeffnen', [ErrorEventController::class, 'reopen'])

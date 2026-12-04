@@ -85,6 +85,9 @@ Schedule::command('ai:answer-pending')->everyTenMinutes()->withoutOverlapping();
 // egal wie alt: ein Problem verschwindet nicht durch Ignorieren.
 Schedule::command('errors:prune')->dailyAt('03:55');
 
+// 03:57 - Erkennungs-Korrekturen nach einem Jahr loeschen (Datenminimierung).
+Schedule::command('erkennung:korrekturen-aufraeumen')->dailyAt('03:57');
+
 /*
  | Bewertung des Google-Unternehmensprofils holen und zwischenspeichern.
  | Die Website liest danach NUR den Cache - kein Seitenaufruf wartet je

@@ -273,6 +273,15 @@
         </div>
         <div class="dialog-inhalt">
 
+        {{-- Vorgang: je Dokument erkannter Typ mit Sicherheit, Seiten und
+             Person (universelle Erkennung, data.erkennung). Der Typ ist hier
+             korrigierbar; die Korrektur wird protokolliert und spaeter nur
+             als VORSCHLAG fuer dieselbe Bauform angeboten. --}}
+        <div id="review-dokumente" style="display:none;margin-bottom:14px;">
+            <div style="font-weight:600;font-size:13.5px;margin-bottom:6px;">Erkannte Dokumente</div>
+            <div id="review-dokumente-liste" style="display:grid;gap:6px;"></div>
+        </div>
+
         {{-- Unsicherheits-Hinweis: warnt bei niedriger Konfidenz/OCR und listet
              wichtige Angaben, die NICHT sicher gelesen wurden - nichts wird
              geraten, der Mitarbeiter ergaenzt sie bewusst. --}}
@@ -609,6 +618,7 @@ window.docReview = (function() {
         renderContract({ extracted: batch.merged || {}, ai_type: batch.has_meter_photo ? 'zaehlerfoto' : null });
         renderUncertainty(batch.merged || {}, null, null);
         renderFamily(batch);
+        renderDokumente(batch);
 
         el('review-submit').textContent = 'Kunden anlegen & alle zuordnen';
         el('doc-review-modal').style.display = 'flex';
@@ -661,6 +671,90 @@ window.docReview = (function() {
         }).catch(function() {
             if (btn) { btn.disabled = false; btn.textContent = btnText; }
             alert('⚠ Keine Verbindung zum Server. Bitte erneut versuchen.');
+        });
+    }
+
+    // Je Dokument des Vorgangs: Typ (korrigierbar), Sicherheit, Seiten,
+    // Person. Texte per textContent - Dateinamen und Namen sind Fremddaten.
+    var SICHERHEIT_TEXT = { erkannt: 'erkannt', vermutet: 'vermutet – bitte bestätigen', unbekannt: 'unbekannt – manuelle Prüfung', bestaetigt: 'bestätigt' };
+    var SICHERHEIT_ETIKETT = { erkannt: 'etikett-gruen', bestaetigt: 'etikett-gruen', vermutet: 'etikett-gelb', unbekannt: 'etikett-rot' };
+    function renderDokumente(batch) {
+        var box = el('review-dokumente');
+        var liste = el('review-dokumente-liste');
+        var docs = batch.dokumente || [];
+        liste.innerHTML = '';
+        if (!docs.length) { box.style.display = 'none'; return; }
+        box.style.display = '';
+        var persons = batch.persons || [];
+        docs.forEach(function(d) {
+            var row = document.createElement('div');
+            row.className = 'erkennung-dokument';
+            row.dataset.id = d.id;
+            row.style.cssText = 'display:grid;gap:4px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);font-size:13px;';
+            var kopf = document.createElement('div');
+            kopf.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;';
+            var name = document.createElement('span');
+            name.style.cssText = 'font-weight:600;min-width:0;overflow-wrap:anywhere;';
+            name.textContent = d.file_name;
+            var sel = document.createElement('select');
+            sel.className = 'erkennung-typ';
+            sel.setAttribute('aria-label', 'Dokumenttyp von ' + d.file_name);
+            sel.style.cssText = 'padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;max-width:100%;';
+            Object.keys(batch.typen || {}).forEach(function(t) {
+                var o = document.createElement('option'); o.value = t; o.textContent = batch.typen[t]; sel.appendChild(o);
+            });
+            sel.value = d.typ;
+            var etikett = document.createElement('span');
+            var setzeSicherheit = function(s) {
+                etikett.className = 'etikett ' + (SICHERHEIT_ETIKETT[s] || 'etikett-gelb');
+                etikett.textContent = SICHERHEIT_TEXT[s] || s;
+            };
+            setzeSicherheit(d.sicherheit);
+            var ok = document.createElement('button');
+            ok.type = 'button'; ok.className = 'btn btn-ghost btn-sm';
+            ok.textContent = 'Typ bestätigen';
+            ok.style.display = (d.sicherheit === 'erkannt' || d.sicherheit === 'bestaetigt') ? 'none' : '';
+            var speichern = function() {
+                sel.disabled = true; ok.disabled = true;
+                fetch(@json(route('admin.documents.dokumenttyp', '__ID__')).replace('__ID__', encodeURIComponent(d.id)), {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
+                    body: JSON.stringify({ typ: sel.value }),
+                }).then(readJsonOrStatus).then(function(res) {
+                    sel.disabled = false; ok.disabled = false;
+                    if (res.ok && res.json) { d.typ = res.json.typ; setzeSicherheit(res.json.sicherheit); ok.style.display = 'none'; }
+                    else { sel.value = d.typ; alert('⚠ ' + friendlyError(res)); }
+                }).catch(function() {
+                    sel.disabled = false; ok.disabled = false; sel.value = d.typ;
+                    alert('⚠ Keine Verbindung zum Server. Bitte erneut versuchen.');
+                });
+            };
+            sel.addEventListener('change', speichern);
+            ok.addEventListener('click', speichern);
+            kopf.appendChild(name); kopf.appendChild(sel); kopf.appendChild(etikett); kopf.appendChild(ok);
+            row.appendChild(kopf);
+
+            var p = (d.person_index !== null && d.person_index !== undefined) ? persons[d.person_index] : null;
+            var seiten = (d.seiten || []).length > 1 ? (d.seiten || []).map(function(s) {
+                return 'S.' + s.nr + ' ' + ((batch.typen || {})[s.typ] || s.typ) + (s.rolle === 'rueckseite' ? ' (Rückseite)' : (s.rolle === 'vorderseite' ? ' (Vorderseite)' : ''));
+            }).join(' · ') : null;
+            var info = [
+                p ? ('Person: ' + [(p.first_name || ''), (p.last_name || '')].join(' ').trim()) : 'Person: nicht eindeutig',
+                seiten,
+                d.felder_pruefen ? (d.felder_pruefen + ' Angabe(n) prüfen') : null,
+                (d.alternativen || []).length && d.sicherheit !== 'bestaetigt' ? ('Alternativ: ' + d.alternativen.map(function(a) { return a.label; }).join(', ')) : null,
+            ].filter(Boolean);
+            var infoEl = document.createElement('div');
+            infoEl.style.cssText = 'color:var(--ink-soft);font-size:12px;';
+            infoEl.textContent = info.join(' · ');
+            row.appendChild(infoEl);
+            (d.vorschlaege || []).forEach(function(v) {
+                var h = document.createElement('div');
+                h.style.cssText = 'color:var(--status-warning);font-size:12px;';
+                h.textContent = '💡 ' + v.text;
+                row.appendChild(h);
+            });
+            liste.appendChild(row);
         });
     }
 
@@ -738,6 +832,12 @@ window.docReview = (function() {
                 b.className = 'etikett etikett-gruen'; b.style.cssText = 'font-size:11.5px;';
                 b.textContent = '💼 ' + p.beleg;
                 kopf.appendChild(b);
+            }
+            if ((vorschlag.beziehung_beleg || {})[i]) {
+                var u = document.createElement('span');
+                u.className = 'etikett etikett-gruen'; u.style.cssText = 'font-size:11.5px;';
+                u.textContent = '📜 ' + vorschlag.beziehung_beleg[i];
+                kopf.appendChild(u);
             }
             kopf.appendChild(status); kopf.appendChild(rel);
             row.appendChild(kopf);
@@ -825,6 +925,7 @@ window.docReview = (function() {
         var doc = window.INBOX_DOCS[docId];
         if (!doc) return;
         current = { docId: docId, mode: mode, customerId: customerId || null };
+        el('review-dokumente').style.display = 'none';
 
         el('review-title').textContent = mode === 'create' ? 'Neuen Kunden erstellen' : 'Dokument zuordnen';
         el('review-doc-name').textContent = '📄 ' + doc.file_name + (doc.type_label ? ' · ' + doc.type_label : '');

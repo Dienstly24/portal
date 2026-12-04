@@ -5920,6 +5920,33 @@ Plan, Fahrplan 3a-3g und Messung: `docs/UNIVERSELLE_DOKUMENTENERKENNUNG.md`.
 - Tests: `UniverselleErkennungTest`, `UniverselleErkennungVorlagenTest`,
   `HeiratsurkundeParserTest`.
 
+## Universelle Dokumentenerkennung, Phase 3b - Pruefmaske des Vorgangs (04.12.2026, KI-146)
+
+- `SmartDocumentUploadController::buildBatchMeta` liefert jetzt
+  `dokumente` (je Dokument aus `data.erkennung`: Typ, Sicherheit, Seiten,
+  Alternativen, Vorschlaege, Anzahl unsicherer Felder, `person_index` ueber
+  `eigene_dokumente` der Person), `beziehungen` (Urkunden) und `typen`.
+  Aeltere Analysen ohne Umschlag: Sicherheit `vermutet` (`unbekannt` bei
+  sonstiges). Der Familienvorschlag bekommt die Beziehungen.
+- `POST admin/documents/{id}/dokumenttyp` (`dokumenttyp`): Typ korrigieren
+  oder bestaetigen; setzt `ai_type`, `data.erkennung.sicherheit =
+  bestaetigt` (`UniversalDocumentRecognizer::BESTAETIGT`) und protokolliert
+  eine ECHTE Aenderung als Korrektur. Nur Typen aus `Document::AI_TYPES`.
+- Nach der Familien-Anlage: `dokumenteDenMitgliedernZuordnen` setzt
+  `customer_family_id` NUR fuer Dokumente, deren HAUPTperson das Mitglied
+  ist (Dokumente des Hauptversicherten bleiben an der Akte);
+  `beziehungsKorrekturenErfassen` protokolliert abweichende Hauptperson/
+  Beziehung. `HealthFamilySetupService::setup` liefert `mitglieder`
+  (Personen-Index => customer_family.id).
+- Oberflaeche: Block "Erkannte Dokumente" oben in der Pruefmaske des
+  Vorgangs (`renderDokumente`, alles per textContent); im Familienabschnitt
+  ein Etikett mit dem Beleg der Beziehung. Im Einzel-Modus ausgeblendet.
+- `/admin/erkennung-korrekturen` (`ErkennungKorrekturController`,
+  admin/manager, REIN LESEND): Zaehlungen je Art, Typ-Wechsel mit Anzahl
+  und Zahl der Bauformen - NIE Feld- oder Personenwerte (Test).
+  `erkennung:korrekturen-aufraeumen` taeglich 03:57 (365 Tage, min. 30).
+- Test: `ErkennungVorgangTest`.
+
 ## Offene Themen / wartet auf den Betreiber
 
 - **SEC-1/SEC-2 Inbetriebnahme** (Code ist fertig und seit 03.09.2026

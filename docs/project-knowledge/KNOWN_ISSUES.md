@@ -31,6 +31,7 @@ Stand 23.09.2026 nach der ersten Reparaturrunde (Branch `claude/zen-sagan-xmewba
 | KI-117 | MEDIUM | cost/correctness | OCR (Seitenanalyse PSM 3) verlor auf Kartenfotos fast alle Felder - Gesundheitskarte lief zur KI | FIXED |
 | KI-118 | MEDIUM | correctness | Gesundheitskarten-Parser: exakte Ueberschrift verlangt, Beschriftungs-Rauschen als Name, Vornamen+Geburtsdatum in einer Zeile nicht gelesen | FIXED |
 | KI-119 | HIGH | legal/security | Kundenportal offen ohne Erlaubnis nach 34d GewO - globale serverseitige Sperre, Gast-Chat ohne Anmeldung | FIXED |
+| KI-146 | MEDIUM | correctness | Vorgang: Typ/Sicherheit je Dokument unsichtbar und nicht korrigierbar; Dokumente eines Familienmitglieds hingen nur an der Akte | FIXED |
 | KI-145 | MEDIUM | correctness | Aufenthaltsgestattung/Duldung landeten als "sonstiges" (Ueberschrift auf Handyfotos von der OCR zerlegt); Typ jetzt erkannt, Felder folgen in 3e | FIXED (Typ) / OPEN (Felder) |
 | KI-144 | HIGH | correctness | Gehaltsabrechnung DATEV/Handyfoto: Arbeitgeber, Geburtsdatum und Kasse fehlten bzw. falsch | FIXED |
 | KI-143 | HIGH | correctness | Uebersetzte Heiratsurkunde wurde zur "Rechnung"; Geburtsurkunde vom Foto nicht erkannt | FIXED |
@@ -191,6 +192,14 @@ und PHPStan) auf `main` gruen ist.
 - **Location** `.github/workflows/deploy.yml` (Job `deploy`: `appleboy/ssh-action@v1.2.5`; ausserdem `shivammathur/setup-php@v2`)
 - **Description** Ein Tag ist verschiebbar: wird das Fremd-Repository uebernommen, laeuft fremder Code mit `SSH_PRIVATE_KEY` und Root-Deploy auf dem Produktionsserver. Abhilfe: auf vollstaendigen Commit-SHA pinnen (Dependabot aktualisiert SHA-Pins) oder den SSH-Schritt ohne Fremd-Action schreiben. Nicht in diesem PR geaendert: der SHA muss gegen GitHub geprueft werden, das war in der Audit-Umgebung nicht erreichbar.
 - **Discovered** 12.11.2026
+
+### KI-146 - Vorgang ohne Erkennungs-Uebersicht, Dokumente ohne Mitglied
+- **Category** correctness · **Severity** MEDIUM · **Status** FIXED
+- **Location** `SmartDocumentUploadController::buildBatchMeta`, `createCustomerFromDocuments`, `admin/documents_inbox`
+- **Description** Der in 3a gespeicherte Umschlag `data.erkennung` wurde nirgends gezeigt: ein "vermuteter" oder "unbekannter" Typ war in der Pruefmaske nicht zu erkennen und nur ueber erneute Analyse aenderbar; die Urkunden-Beziehungen flossen nicht in den Vorschlag; die Geburtsurkunde des Kindes hing nach der Anlage nur an der Akte des Vaters.
+- **Fix (04.12.2026)**: Block "Erkannte Dokumente" mit Typ-Korrektur (protokolliert), Beziehungen im Vorschlag, `customer_family_id` je Mitglied.
+- **Test** `ErkennungVorgangTest`
+- **Discovered** 04.12.2026 (Phase-3-Plan)
 
 ### KI-145 - Aufenthaltsgestattung/Duldung unbekannt
 - **Category** correctness · **Severity** MEDIUM · **Status** FIXED (Typ) / OPEN (Felder)
