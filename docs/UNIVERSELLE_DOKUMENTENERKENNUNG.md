@@ -119,7 +119,7 @@ Analyse, dann logisch getrennte, pruefbare PRs. Abbildung:
 |---|---|---|
 | **3a (geliefert, #449)** | Universelle Schicht im Backend: Signaturen (25 Typen, neu u.a. Heiratsurkunde, Aufenthaltsgestattung, Duldung, Fiktionsbescheinigung, Arbeitgeber-/Schulbescheinigung, Steuer-Mitteilung, Kontoauszug, Versicherungsnachweis), Klassifikation mit Sicherheit (erkannt/vermutet/unbekannt + Alternativen), universelle Felder mit Pruefziffern (KVNR, IBAN, RVNR, Steuer-ID), Laendercode-Tabelle, Seitenanalyse mit Vorder-/Rueckseite, Umschlag `data.erkennung` an JEDEM Ergebnis, `HeiratsurkundeParser`, Nachbesserungen Geburtsurkunde (Foto) und Gehaltsabrechnung (DATEV/ADP), Familien-Beziehungen aus Urkunden (`FamilyBundleService::beziehungen`), Korrektur-Protokoll (`erkennung_korrekturen`, verschluesselt) + Vorschlaege, Spalte `documents.customer_family_id`. | 2, 3, 4, 5 (Kern), 6 (Laendercode, Geburtsort getrennt), 9 (Ehe belegt, nie automatisch familienversichert), 13 (Feldstatus), 14 (Erfassung) |
 | **3b (geliefert)** | Vorgangs-Oberflaeche: je Dokument Typ/Sicherheit/Seiten/Person mit Korrektur (Typ, Person, Felder), Beziehungen in `buildBatchMeta`, Anlage verknuepft Dokumente mit Mitgliedern (`customer_family_id`) und protokolliert Korrekturen; Auswertungsseite + Aufraeum-Befehl. | 7, 12, 14, 15 |
-| 3c | Neue CRM-Felder mit Herkunft: Geburtsland, Staatsangehoerigkeitscode, SV-Nr., Steuer-ID (sichtbar/verdeckt), KV-Status, Versicherungsbeginn, Familienstand je Mitglied; Feld-Herkunft je Wert (Quelle, Status automatisch/bestaetigt/korrigiert/unklar/widerspruechlich), kein stilles Ueberschreiben, Konflikte sichtbar. | 6, 9, 11, 13 |
+| **3c (geliefert)** | Neue CRM-Felder mit Herkunft: Geburtsland, Staatsangehoerigkeitscode, SV-Nr., Steuer-ID (sichtbar/verdeckt), KV-Status, Versicherungsbeginn, Familienstand je Mitglied; Feld-Herkunft je Wert (Quelle, Status automatisch/bestaetigt/korrigiert/unklar/widerspruechlich), kein stilles Ueberschreiben, Konflikte sichtbar. | 6, 9, 11, 13 |
 | 3d | Arbeitgeber als eigene CRM-Einheit + Beschaeftigungshistorie (Eintritt/Austritt, Stunden, Abrechnungsmonat, Brutto); Gehaltsabrechnung liefert SV-Nr., Steuer-ID, Personalnummer, Steuerklasse, Eintritt, Stunden. Regressionsfall Abschnitt 7 als synthetischer Test. | 7, 8, 11 |
 | 3e | Ausweisdokumente vollstaendig: Aufenthaltsgestattung/Duldung/Visum als Vorlagen (Etikett-MRZ "NAD"), Vorder-+Rueckseite je Person zusammenfuehren, Abnahmetest Aufenthaltstitel. | 6, 10, 17 |
 | 3f | Bildvorverarbeitung (Schraeglage/Perspektive/Schatten, CamScanner), mehrere Dokumente auf einer Aufnahme, gemessen an echten Handyfotos. | 3 |
@@ -158,6 +158,25 @@ DB-Felder / welche Typen getestet / welche Tests / welche Grenzen".
 - Grenze: Personenfelder sind in der Maske weiterhin ueber die bekannten
   Wege korrigierbar (Namensfeld, Uebernahme-Auswahl); eine Feld-fuer-Feld-
   Korrektur je Person mit Herkunft kommt mit den CRM-Feldern in 3c.
+
+### Geliefert in 3c
+
+- Neue Felder: Geburtsland, Staatsangehoerigkeits-Code, KV-Status,
+  Versicherungsbeginn (Kunde); Familienstand, Staatsangehoerigkeit (+ Code),
+  Geburtsland (Familienmitglied). SV-Nr. = Rentenversicherungsnummer
+  (vorhandenes, verschluesseltes Feld); Steuer-ID/SV-Nr. ueberall verdeckt
+  mit Aufdecken in der Kundendaten-Karte.
+- Herkunft je Feld (`kunden_feldherkunft`): automatisch / unklar /
+  bestaetigt / korrigiert / widerspruechlich, mit Quelle und Dokument.
+- Kein stilles Ueberschreiben UND kein stilles Verwerfen: ein abweichender
+  Dokumentwert wird ein sichtbarer Widerspruch; der Mitarbeiter entscheidet
+  ("Akte stimmt" / "Dokumentwert uebernehmen").
+- Grenzen: Die Gehaltsabrechnung liefert SV-Nr./Steuer-ID noch nicht als
+  Feld (3d, zusammen mit dem Arbeitgeber). Geburtsland wird nur
+  uebernommen, wo ein Ergebnis es ausdruecklich nennt (bisher keine
+  Vorlage - Aufenthaltsgestattung "Ort; SYR" folgt in 3e). Widersprueche
+  zwischen Dokumenten einer Person werden bei der Familien-Anlage fuer
+  Geburtsdatum, Geschlecht und Staatsangehoerigkeit erfasst.
 
 ### Grenzen von 3a
 

@@ -31,6 +31,7 @@ Stand 23.09.2026 nach der ersten Reparaturrunde (Branch `claude/zen-sagan-xmewba
 | KI-117 | MEDIUM | cost/correctness | OCR (Seitenanalyse PSM 3) verlor auf Kartenfotos fast alle Felder - Gesundheitskarte lief zur KI | FIXED |
 | KI-118 | MEDIUM | correctness | Gesundheitskarten-Parser: exakte Ueberschrift verlangt, Beschriftungs-Rauschen als Name, Vornamen+Geburtsdatum in einer Zeile nicht gelesen | FIXED |
 | KI-119 | HIGH | legal/security | Kundenportal offen ohne Erlaubnis nach 34d GewO - globale serverseitige Sperre, Gast-Chat ohne Anmeldung | FIXED |
+| KI-147 | HIGH | correctness | Abweichender Dokumentwert wurde bei der Uebernahme STILL verworfen; keine Herkunft je Feld; Steuer-ID/SV-Nr. auf der Familienkarte im Klartext | FIXED |
 | KI-146 | MEDIUM | correctness | Vorgang: Typ/Sicherheit je Dokument unsichtbar und nicht korrigierbar; Dokumente eines Familienmitglieds hingen nur an der Akte | FIXED |
 | KI-145 | MEDIUM | correctness | Aufenthaltsgestattung/Duldung landeten als "sonstiges" (Ueberschrift auf Handyfotos von der OCR zerlegt); Typ jetzt erkannt, Felder folgen in 3e | FIXED (Typ) / OPEN (Felder) |
 | KI-144 | HIGH | correctness | Gehaltsabrechnung DATEV/Handyfoto: Arbeitgeber, Geburtsdatum und Kasse fehlten bzw. falsch | FIXED |
@@ -192,6 +193,14 @@ und PHPStan) auf `main` gruen ist.
 - **Location** `.github/workflows/deploy.yml` (Job `deploy`: `appleboy/ssh-action@v1.2.5`; ausserdem `shivammathur/setup-php@v2`)
 - **Description** Ein Tag ist verschiebbar: wird das Fremd-Repository uebernommen, laeuft fremder Code mit `SSH_PRIVATE_KEY` und Root-Deploy auf dem Produktionsserver. Abhilfe: auf vollstaendigen Commit-SHA pinnen (Dependabot aktualisiert SHA-Pins) oder den SSH-Schritt ohne Fremd-Action schreiben. Nicht in diesem PR geaendert: der SHA muss gegen GitHub geprueft werden, das war in der Audit-Umgebung nicht erreichbar.
 - **Discovered** 12.11.2026
+
+### KI-147 - Abweichende Dokumentwerte still verworfen, keine Feld-Herkunft
+- **Category** correctness · **Severity** HIGH · **Status** FIXED
+- **Location** `DocumentIntakeService::applyExtractedToCustomer`, `HealthFamilySetupService`, `admin/partials/family_member_card`
+- **Description** Die Uebernahme fuellte nur leere Felder; nannte ein Dokument einen ANDEREN Wert (Geburtsdatum, Anschrift nach Umzug, Kasse), wurde er ohne Spur verworfen - niemand sah die Abweichung. Woher ein Wert stammt und ob ihn jemand geprueft hat, war nirgends festgehalten; Widersprueche zwischen zwei Dokumenten einer Person standen nur als Text-Hinweis in der Pruefmaske. Die Familienkarte zeigte Steuer-ID im Klartext. Es fehlten Geburtsland, Staatsangehoerigkeits-Code, KV-Status/Versicherungsbeginn des Kunden und Familienstand/Staatsangehoerigkeit je Mitglied.
+- **Fix (05.12.2026)**: Tabelle `kunden_feldherkunft` (Status automatisch/unklar/bestaetigt/korrigiert/widerspruch, abweichender Wert verschluesselt), Widerspruch statt stillem Verwerfen, Entscheidung in der Kundenakte (`customer.feldherkunft`), neue Felder, Kennungen auf der Familienkarte verdeckt.
+- **Test** `KundenfelderHerkunftTest`
+- **Discovered** 04.12.2026 (Master-Spezifikation Abschnitte 9, 11, 13)
 
 ### KI-146 - Vorgang ohne Erkennungs-Uebersicht, Dokumente ohne Mitglied
 - **Category** correctness · **Severity** MEDIUM · **Status** FIXED

@@ -10,12 +10,14 @@ use App\Models\ContractHistory;
 use App\Models\ContractInternetDetail;
 use App\Models\ContractVehicleDetail;
 use App\Models\Customer;
+use App\Models\CustomerFamily;
 use App\Models\Document;
 use App\Models\User;
 use App\Services\ContractHistoryService;
 use App\Services\ContractSwitchService;
 use App\Services\Energy\MeterReadingService;
 use App\Services\Family\FamilyRelationService;
+use App\Services\Kundendaten\FeldHerkunft;
 use App\Services\Matching\CustomerMatchingService;
 use App\Services\Matching\MatchResult;
 use App\Services\Notifications\NotificationService;
@@ -24,8 +26,10 @@ use App\Services\VehicleOverlapGuard;
 use App\Support\Anschrift;
 use App\Support\Facades\Notify;
 use App\Support\FamilienName;
+use App\Support\FieldRecognition;
 use App\Support\FinVerlesen;
 use App\Support\GermanPhone;
+use App\Support\Laendercode;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -1387,9 +1391,20 @@ class DocumentIntakeService
         $bank = $data['bank'] ?? [];
 
         $updates = [];
-        $set = function (string $attribute, $value) use ($customer, &$updates): void {
-            if ($value !== null && $value !== '' && blank($customer->{$attribute})) {
+        // Phase 3c: ein ABWEICHENDER Dokumentwert wird nie still verworfen
+        // und nie still ueberschrieben - er wird als Widerspruch am Feld
+        // festgehalten (FeldHerkunft), die Akte bleibt unveraendert.
+        $konflikte = [];
+        $set = function (string $attribute, $value) use ($customer, &$updates, &$konflikte): void {
+            if ($value === null || $value === '') {
+                return;
+            }
+            if (blank($customer->{$attribute})) {
                 $updates[$attribute] = $value;
+            } elseif (! in_array($attribute, ['phone', 'mobile'], true)
+                && ! FeldHerkunft::gleich($attribute, $customer->{$attribute}, $value)) {
+                // Telefon: mehrere Nummern sind normal, kein Widerspruch.
+                $konflikte[$attribute] = (string) $value;
             }
         };
 
@@ -1430,7 +1445,6 @@ class DocumentIntakeService
         foreach (array_unique($keys) as $key) {
             match ($key) {
                 'birth_date' => $set('birth_date', $person['birth_date'] ?? null),
-                'birth_place' => $set('birth_place', $person['birth_place'] ?? null),
                 // Eindeutige Mobilnummer gehoert ins Feld "Handy", nicht ins
                 // Festnetz-Feld "Telefon" (z.B. die Handynummer aus dem
                 // CHECK24-Beratungsprotokoll).
@@ -1442,7 +1456,18 @@ class DocumentIntakeService
                         $set('phone', $phone);
                     }
                 })(),
-                'nationality' => $set('nationality', $person['nationality'] ?? null),
+                'birth_place' => (function () use ($set, $person): void {
+                    $set('birth_place', $person['birth_place'] ?? null);
+                    // Geburtsland nur, wenn das Dokument es NENNT (nie aus
+                    // der Staatsangehoerigkeit abgeleitet).
+                    $set('birth_country', $person['birth_country'] ?? null);
+                })(),
+                'nationality' => (function () use ($set, $person): void {
+                    $wert = $person['nationality'] ?? null;
+                    $set('nationality', $wert);
+                    // Code (ISO alpha-3) nur bei eindeutigem Treffer.
+                    $set('nationality_code', $person['nationality_code'] ?? Laendercode::code(is_string($wert) ? $wert : null));
+                })(),
                 'marital_status' => $set('marital_status', $person['marital_status'] ?? null),
                 // Beruf + Arbeitgeber (Name und Anschrift) - z.B. aus dem
                 // Arbeitsvertrag oder der Gehaltsabrechnung.
@@ -1455,7 +1480,7 @@ class DocumentIntakeService
                 // Bewusst KEIN reines email2: die gelesene Adresse soll primaer
                 // die Haupt-Login-Adresse werden (Portal-Zugang), sonst email2.
                 'email2' => $applyEmail($person['email'] ?? null),
-                'address' => (function () use ($set, $person, $customer, &$updates): void {
+                'address' => (function () use ($set, $person, $customer, &$updates, &$konflikte): void {
                     // Die Anschrift ist ein BLOCK. Felder einzeln zu fuellen
                     // haengte frueher die Hausnummer des Dokuments an eine
                     // ANDERE, schon erfasste Strasse - eine Anschrift, die es
@@ -1465,6 +1490,12 @@ class DocumentIntakeService
                     $neu = trim((string) ($person['street'] ?? ''));
                     $alt = trim((string) $customer->address_street);
                     if ($alt !== '' && $neu !== '' && Anschrift::schluessel($alt) !== Anschrift::schluessel($neu)) {
+                        // Andere Anschrift im Dokument: als Widerspruch
+                        // sichtbar machen (Umzug?), nicht still verwerfen.
+                        $zeile = trim(Anschrift::strassenzeile($neu, $person['house_number'] ?? null, null)['zeile']
+                            .', '.trim(($person['zip'] ?? '').' '.($person['city'] ?? '')), ', ');
+                        $konflikte['address'] = $zeile;
+
                         return;
                     }
                     $set('address_street', $person['street'] ?? null);
@@ -1485,12 +1516,22 @@ class DocumentIntakeService
                         }
                     }
                 })(),
-                'health_insurance' => (function () use ($set, $health): void {
+                'health_insurance' => (function () use ($set, $health, $data): void {
                     $set('health_insurance_company', $health['health_insurance_company'] ?? null);
                     $set('health_insurance_number', $health['health_insurance_number'] ?? null);
                     $set('health_insurance_type', $health['health_insurance_type'] ?? null);
                     // Renten-/Sozialversicherungsnummer (aus der Beitrittserklaerung).
                     $set('pension_insurance_number', $health['pension_number'] ?? null);
+                    // KV-Status nur, wenn das Dokument ihn ausdruecklich nennt.
+                    $status = $health['health_insurance_status'] ?? null;
+                    $set('health_insurance_status', in_array($status, array_keys(CustomerFamily::HEALTH_STATUS), true) ? $status : null);
+                    // Versicherungsbeginn: nur der Beginn einer KRANKEN-
+                    // versicherung (Mitgliedsbescheinigung), nie der einer
+                    // Kfz-Police.
+                    $vers = (array) ($data['versicherung'] ?? []);
+                    if (($vers['sparte'] ?? null) === 'krankenversicherung') {
+                        $set('health_insurance_start', $vers['start_date'] ?? null);
+                    }
                 })(),
                 'iban' => (function () use ($set, $bank): void {
                     $set('iban', $bank['iban'] ?? null);
@@ -1502,6 +1543,8 @@ class DocumentIntakeService
                 default => null,
             };
         }
+
+        $this->feldherkunftErfassen($document, $customer, $data, $updates, $konflikte, $byUserId);
 
         if ($updates === [] && $userEmail === null) {
             return [];
@@ -1530,6 +1573,51 @@ class DocumentIntakeService
         ]);
 
         return $applied;
+    }
+
+    /**
+     * Phase 3c: Herkunft je uebernommenem Feld (automatisch, oder unklar wenn
+     * die Erkennung das Feld als "pruefen" markiert hat) und je Widerspruch.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $updates
+     * @param array<string, string> $konflikte
+     */
+    private function feldherkunftErfassen(Document $document, Customer $customer, array $data, array $updates, array $konflikte, ?int $byUserId): void
+    {
+        // Ein nicht gespeichertes Dokument (Vorschau) hinterlaesst keine Spur.
+        if (! $document->exists || ! $customer->exists) {
+            return;
+        }
+        $herkunft = app(FeldHerkunft::class);
+        $quelleFeld = [
+            'birth_date' => 'person.birth_date', 'birth_place' => 'person.birth_place', 'birth_country' => 'person.birth_country',
+            'nationality' => 'person.nationality', 'nationality_code' => 'person.nationality', 'marital_status' => 'person.marital_status',
+            'occupation' => 'person.occupation', 'employer_name' => 'person.employer_name', 'employer_address' => 'person.employer_address',
+            'gender' => 'person.gender', 'phone' => 'person.phone', 'mobile' => 'person.phone', 'address' => 'person.street',
+            'health_insurance_company' => 'gesundheit.health_insurance_company', 'health_insurance_number' => 'gesundheit.health_insurance_number',
+            'health_insurance_type' => 'gesundheit.health_insurance_type', 'health_insurance_status' => 'gesundheit.health_insurance_status',
+            'pension_insurance_number' => 'gesundheit.pension_number', 'iban' => 'bank.iban', 'account_holder' => 'bank.account_holder', 'bic' => 'bank.bic',
+        ];
+        $felderStatus = (array) ($data['erkennung']['felder'] ?? $data[FieldRecognition::KEY] ?? []);
+        $sicher = function (string $feld) use ($quelleFeld, $felderStatus): bool {
+            $status = $felderStatus[$quelleFeld[$feld] ?? '']['status'] ?? null;
+
+            // Ohne Feldstatus (aeltere Ergebnisse): wie bisher automatisch.
+            return $status === null || $status === FieldRecognition::SICHER;
+        };
+
+        // Die Anschrift ist EIN Block - eine Herkunft fuer alle Teile.
+        $felder = array_keys($updates);
+        if (array_intersect($felder, ['address', 'address_street', 'address_house_number', 'address_zip', 'address_city']) !== []) {
+            $felder = [...array_diff($felder, ['address', 'address_street', 'address_house_number', 'address_zip', 'address_city']), 'address'];
+        }
+        foreach ($felder as $feld) {
+            $herkunft->uebernommen($customer, null, $feld, $document, $sicher($feld), $byUserId);
+        }
+        foreach ($konflikte as $feld => $wert) {
+            $herkunft->widerspruch($customer, null, $feld, $document, $wert, $byUserId);
+        }
     }
 
     /**

@@ -26,6 +26,7 @@ use App\Services\Dashboard\DashboardUebersicht;
 use App\Services\Dokumente\DokumentDublettenService;
 use App\Services\Family\FamilyRelationService;
 use App\Services\Haushalt\HaushaltService;
+use App\Services\Kundendaten\FeldHerkunft;
 use App\Services\Matching\DuplicateDetectionService;
 use App\Services\Portal\PortalAccessService;
 use App\Services\Relationships\CustomerRelationshipService;
@@ -33,6 +34,7 @@ use App\Services\Vertrag\VertragBeteiligteService;
 use App\Support\Anschrift;
 use App\Support\FamilienAlter;
 use App\Support\GermanPhone;
+use App\Support\Laendercode;
 use App\Support\PasswordPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -630,6 +632,10 @@ class AdminController extends Controller
             // oft unbekannt, und ein Pflichtfeld erzwang Fantasiewerte.
             'birth_place' => 'nullable|string|max:255',
             'nationality' => 'sometimes|required|string|max:100',
+            'birth_country' => 'nullable|string|max:100',
+            'nationality_code' => ['nullable', 'string', 'regex:/^[A-Za-z]{3}$/'],
+            'health_insurance_status' => 'nullable|in:mitglied,familienversichert',
+            'health_insurance_start' => 'nullable|date',
         ] + $this->phoneFieldRules());
 
         // Sensible Kundenakte-Felder: Änderungen auditieren (nur Feldnamen ins Log)
@@ -684,6 +690,19 @@ class AdminController extends Controller
             'health_insurance_number' => $request->health_insurance_number ?: null,
             'pension_insurance_number' => $request->pension_insurance_number ?: null,
             'tax_id' => $request->tax_id ?: null,
+            // Phase 3c: nur aendern, wenn das Feld Teil des Formulars ist -
+            // ein Teil-Update darf sie nicht still leeren.
+            'birth_country' => $request->has('birth_country') ? (trim((string) $request->birth_country) ?: null) : $customer->birth_country,
+            // Leerer Code: aus der Staatsangehoerigkeit, nur bei eindeutigem
+            // Treffer (Laendercode::code raet nie).
+            'nationality_code' => strtoupper(trim((string) $request->input('nationality_code', '')))
+                ?: ($request->has('nationality_code') || ($request->has('nationality') && $request->nationality !== $customer->nationality)
+                    ? Laendercode::code($request->nationality ?? $customer->nationality)
+                    : $customer->nationality_code),
+            'health_insurance_status' => $request->has('health_insurance_status')
+                ? (in_array($request->health_insurance_status, array_keys(CustomerFamily::HEALTH_STATUS), true) ? $request->health_insurance_status : null)
+                : $customer->health_insurance_status,
+            'health_insurance_start' => $request->has('health_insurance_start') ? ($request->health_insurance_start ?: null) : $customer->health_insurance_start,
             // Zuordnung zu einem Vertriebspartner (dessen Portal ihn dann sieht) -
             // steuert eine Datensicht (Partner-Portal), daher darf sie NUR die
             // Verwaltung setzen (analog zum Werber/acquired_by). Fuer uebrige
@@ -705,6 +724,18 @@ class AdminController extends Controller
         // Nur Spalten speichern, die in der Tabelle wirklich existieren
         $columns = Schema::getColumnListing('customers');
         $customer->update(array_intersect_key($data, array_flip($columns)));
+
+        // Phase 3c: jedes vom Mitarbeiter GEAENDERTE Feld bekommt die
+        // Herkunft "manuell" (korrigiert bzw. bestaetigt) - ein offener
+        // Widerspruch ist damit entschieden.
+        $herkunft = app(FeldHerkunft::class);
+        $geaendert = array_keys($customer->getChanges());
+        if (array_intersect($geaendert, ['address_street', 'address_house_number', 'address_zip', 'address_city']) !== []) {
+            $geaendert[] = 'address';
+        }
+        foreach (array_intersect($geaendert, [...FeldHerkunft::UEBERNEHMBAR_KUNDE, 'address']) as $feld) {
+            $herkunft->manuellGeaendert($customer, null, $feld, auth()->id());
+        }
 
         // User-Daten: Name, E-Mail, optional neues Passwort
         $userData = ['name' => trim(($request->first_name ?? '').' '.($request->last_name ?? '')) ?: ($request->name ?? $user->name)];
@@ -787,6 +818,11 @@ class AdminController extends Controller
                     // In das VERSCHLUESSELTE Feld schreiben, nicht mehr in die
                     // Klartext-Spalte steuer_nr (Audit DB-2 / DSGVO).
                     'tax_id' => ($request->family_steuer[$i] ?? null) ?: null,
+                    // Phase 3c: Familienstand und Staatsangehoerigkeit je Person.
+                    'marital_status' => in_array($request->family_familienstand[$i] ?? null, ['ledig', 'verheiratet', 'geschieden', 'verwitwet'], true)
+                        ? $request->family_familienstand[$i] : null,
+                    'nationality' => trim((string) ($request->family_nationalitaet[$i] ?? '')) ?: null,
+                    'nationality_code' => Laendercode::code($request->family_nationalitaet[$i] ?? null),
                 ]);
             }
         }

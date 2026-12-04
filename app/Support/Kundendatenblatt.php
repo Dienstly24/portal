@@ -3,6 +3,10 @@
 namespace App\Support;
 
 use App\Models\Customer;
+use App\Models\CustomerFamily;
+use App\Models\Document;
+use App\Models\KundenFeldherkunft;
+use App\Services\Kundendaten\FeldHerkunft;
 use Carbon\Carbon;
 
 /**
@@ -22,7 +26,7 @@ use Carbon\Carbon;
 final class Kundendatenblatt
 {
     /**
-     * @return array<string, array{titel: string, felder: list<array{key: string, label: string, anzeige: string, kopie: string, sensibel: bool, geerbt: bool}>}>
+     * @return array<string, array{titel: string, felder: list<array<string, mixed>>}>
      */
     public static function bereiche(Customer $customer): array
     {
@@ -71,12 +75,17 @@ final class Kundendatenblatt
             self::feld('health_insurance_type', 'Versicherungsart', ['gesetzlich' => 'Gesetzlich', 'privat' => 'Privat'][$customer->health_insurance_type] ?? ''),
             self::feld('health_insurance_company', 'Krankenkasse', (string) $customer->health_insurance_company),
             self::feld('health_insurance_number', 'KV-Nummer', (string) $customer->health_insurance_number, sensibel: true),
-            self::feld('pension_insurance_number', 'Rentenversicherungsnr.', (string) $customer->pension_insurance_number, sensibel: true),
+            self::feld('health_insurance_status', 'KV-Status', CustomerFamily::HEALTH_STATUS[$customer->health_insurance_status] ?? ''),
+            self::feld('health_insurance_start', 'Versicherungsbeginn', self::datum($customer->health_insurance_start)),
+            // In Deutschland ist die SV-Nummer die Rentenversicherungsnummer.
+            self::feld('pension_insurance_number', 'SV-/Rentenversicherungsnr.', (string) $customer->pension_insurance_number, sensibel: true),
             self::feld('tax_id', 'Steuer-ID', (string) $customer->tax_id, sensibel: true),
             self::feld('gender', 'Geschlecht', Customer::GENDERS[$customer->gender] ?? ''),
             self::feld('marital_status', 'Familienstand', $customer->marital_status ? ucfirst((string) $customer->marital_status) : ''),
             self::feld('nationality', 'Staatsangehörigkeit', (string) $customer->nationality),
+            self::feld('nationality_code', 'Staatsangehörigkeit (Code)', strtoupper((string) $customer->nationality_code)),
             self::feld('birth_place', 'Geburtsort', (string) $customer->birth_place),
+            self::feld('birth_country', 'Geburtsland', (string) $customer->birth_country),
             self::feld('occupation', 'Beruf', (string) $customer->occupation),
             self::feld('employer_name', 'Arbeitgeber', (string) $customer->employer_name),
             self::feld('employer_address', 'Arbeitgeber-Anschrift', (string) $customer->employer_address),
@@ -84,11 +93,74 @@ final class Kundendatenblatt
             self::feld('company_name', 'Firma', trim($customer->company_name.($customer->company_type ? ' ('.$customer->company_type.')' : ''))),
         ];
 
-        return [
+        $bereiche = [
             'persoenlich' => ['titel' => 'Persönliche Daten', 'felder' => $persoenlich],
             'adresse' => ['titel' => 'Adresse', 'felder' => $adresse],
             'bank' => ['titel' => 'Bankverbindung', 'felder' => $bank],
             'weitere' => ['titel' => 'Weitere Kundendaten', 'felder' => $weitere],
+        ];
+
+        return self::mitHerkunft($bereiche, $customer);
+    }
+
+    /**
+     * Phase 3c: Herkunft und Status je Feld (automatisch, unklar, bestaetigt,
+     * korrigiert, widerspruechlich) an die Zeilen haengen. Ein Widerspruch
+     * zeigt den abweichenden Dokumentwert - die Akte selbst bleibt, bis ein
+     * Mitarbeiter entscheidet.
+     *
+     * @param  array<string, array{titel: string, felder: list<array<string, mixed>>}>  $bereiche
+     * @return array<string, array{titel: string, felder: list<array<string, mixed>>}>
+     */
+    private static function mitHerkunft(array $bereiche, Customer $customer): array
+    {
+        if (! $customer->exists) {
+            return $bereiche;
+        }
+        $eintraege = app(FeldHerkunft::class)->fuer($customer)[''] ?? [];
+        if ($eintraege === []) {
+            return $bereiche;
+        }
+        foreach ($bereiche as $b => $bereich) {
+            foreach ($bereich['felder'] as $i => $f) {
+                $feld = $f['key'] === 'address_full' ? 'address' : $f['key'];
+                if (isset($eintraege[$feld])) {
+                    $bereiche[$b]['felder'][$i]['herkunft'] = self::herkunft($eintraege[$feld], $feld, (bool) $f['sensibel']);
+                }
+            }
+        }
+
+        return $bereiche;
+    }
+
+    /** @return array{status: string, label: string, quelle: string, abweichend: ?string, uebernehmbar: bool, feld: string} */
+    public static function herkunft(KundenFeldherkunft $e, string $feld, bool $sensibel, bool $familie = false): array
+    {
+        $dokument = $e->document?->file_name;
+        $typ = $e->dokument_typ !== null ? (Document::AI_TYPES[$e->dokument_typ]['label'] ?? $e->dokument_typ) : null;
+        $quelle = match ($e->quelle) {
+            'manuell' => 'manuell erfasst',
+            'bestand' => 'Bestand',
+            default => 'aus Dokument',
+        };
+        if ($e->status === FeldHerkunft::WIDERSPRUCH) {
+            $quelle = 'Abweichung in '.($typ ?? 'Dokument').($dokument ? ' ('.$dokument.')' : '');
+        } elseif ($e->quelle === 'dokument' && ($typ || $dokument)) {
+            $quelle = 'aus '.($typ ?? 'Dokument').($dokument ? ' ('.$dokument.')' : '');
+        }
+        $abweichend = $e->status === FeldHerkunft::WIDERSPRUCH ? (string) $e->abweichender_wert : null;
+        if ($abweichend !== null && $sensibel && mb_strlen($abweichend) > 6) {
+            $abweichend = mb_substr($abweichend, 0, 2).'••••••••'.mb_substr($abweichend, -4);
+        }
+        $erlaubt = $familie ? FeldHerkunft::UEBERNEHMBAR_FAMILIE : FeldHerkunft::UEBERNEHMBAR_KUNDE;
+
+        return [
+            'status' => $e->status,
+            'label' => FeldHerkunft::STATUS[$e->status] ?? $e->status,
+            'quelle' => $quelle,
+            'abweichend' => $abweichend,
+            'uebernehmbar' => $e->status === FeldHerkunft::WIDERSPRUCH && in_array($feld, $erlaubt, true),
+            'feld' => $feld,
         ];
     }
 
@@ -203,7 +275,7 @@ final class Kundendatenblatt
         return trim(chunk_split($iban, 4, ' '));
     }
 
-    /** @return array{key: string, label: string, anzeige: string, kopie: string, sensibel: bool, geerbt: bool} */
+    /** @return array{key: string, label: string, anzeige: string, kopie: string, sensibel: bool, geerbt: bool, herkunft: ?array<string, mixed>} */
     private static function feld(string $key, string $label, string $kopie, ?string $anzeige = null, bool $sensibel = false, bool $geerbt = false): array
     {
         $kopie = trim($kopie);
@@ -215,6 +287,7 @@ final class Kundendatenblatt
             'kopie' => $kopie,
             'sensibel' => $sensibel,
             'geerbt' => $geerbt,
+            'herkunft' => null,
         ];
     }
 }

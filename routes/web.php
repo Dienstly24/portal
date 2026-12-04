@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\FacebookBewertungController;
 use App\Http\Controllers\Admin\HaushaltController;
 use App\Http\Controllers\Admin\InternalSignatureController;
 use App\Http\Controllers\Admin\KiTrainingController;
+use App\Http\Controllers\Admin\KundenFeldherkunftController;
 use App\Http\Controllers\Admin\PostfachController;
 use App\Http\Controllers\Admin\SignatureController as AdminSignatureController;
 use App\Http\Controllers\Admin\SignatureQualityController;
@@ -413,6 +414,9 @@ Route::middleware(['auth', 'role:admin,manager,support,employee'])->prefix('admi
     // Kundendaten-Uebersicht: Kopieren/Anzeigen sensibler Werte protokollieren (nur Feldname).
     Route::post('/customers/{id}/daten-kopiert', [AdminController::class, 'customerDataCopied'])
         ->middleware('throttle:60,1')->name('customer.data_copied');
+    // Phase 3c: Herkunft/Widerspruch eines Kundenfelds entscheiden.
+    Route::post('/customers/{id}/feldherkunft', [KundenFeldherkunftController::class, 'entscheiden'])
+        ->middleware('throttle:60,1')->name('customer.feldherkunft');
     Route::put('/customers/{id}', [AdminController::class, 'customerUpdate'])->name('customer.update');
     // Kundenlöschung: NUR admin (employee/manager/support können nicht löschen)
     Route::delete('/customers/{id}', [AdminController::class, 'destroyCustomer'])->name('customers.delete')->middleware('role:admin');

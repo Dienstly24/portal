@@ -6,7 +6,10 @@ use App\Models\ActivityLog;
 use App\Models\Contract;
 use App\Models\Customer;
 use App\Models\CustomerFamily;
+use App\Models\Document;
 use App\Services\ContractHistoryService;
+use App\Services\Kundendaten\FeldHerkunft;
+use App\Support\Laendercode;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -124,18 +127,28 @@ class HealthFamilySetupService
             }
             $status = in_array($member['status'] ?? null, array_keys(CustomerFamily::HEALTH_STATUS), true)
                 ? $member['status'] : 'familienversichert';
+            // Staatsangehoerigkeit: ein MRZ-Code ("SYR") wird zum Land, der
+            // Code bleibt daneben; ein unbekannter Code wird nie geraten.
+            $nat = filled($person['nationality'] ?? null) ? trim((string) $person['nationality']) : null;
+            $natCode = $nat !== null ? Laendercode::code($nat) : null;
+            if ($nat !== null && Laendercode::istCode($nat)) {
+                $nat = Laendercode::land($nat);
+            }
             $mitglied = CustomerFamily::create([
                 'customer_id' => $customer->id,
                 'name' => trim(($person['first_name'] ?? '').' '.($person['last_name'] ?? '')),
                 'relation' => $member['relation'] ?? 'Familienmitglied',
                 'birth_date' => $person['birth_date'] ?? null,
                 'gender' => $person['gender'] ?? null,
+                'nationality' => $nat,
+                'nationality_code' => $natCode,
                 'health_insurance_status' => $status,
                 'health_insurance_company' => $newInsurer,
                 'health_insurance_number' => $person['health_insurance_number'] ?? null,
                 'health_insurance_start' => $effective->toDateString(),
             ]);
             $mitglieder[(int) $member['index']] = (string) $mitglied->id;
+            $this->herkunftErfassen($customer, $mitglied, $person, $options['created_by'] ?? null);
             $created++;
         }
 
@@ -167,5 +180,33 @@ class HealthFamilySetupService
             'is_sonder' => $this->calculator->isSonder($reason),
             'mitglieder' => $mitglieder,
         ];
+    }
+    /**
+     * Phase 3c: Herkunft der aus Dokumenten uebernommenen Felder eines neuen
+     * Familienmitglieds. Nannten zwei Dokumente Verschiedenes, wird das Feld
+     * als Widerspruch mit dem anderen Wert festgehalten - entschieden wird in
+     * der Kundenakte, nie automatisch.
+     *
+     * @param array<string, mixed> $person
+     */
+    private function herkunftErfassen(Customer $customer, CustomerFamily $mitglied, array $person, ?int $userId): void
+    {
+        $dokumentIds = array_values(array_filter([...(array) ($person['eigene_dokumente'] ?? []), ...(array) ($person['dokumente'] ?? [])]));
+        $dokumente = Document::query()->whereIn('id', $dokumentIds)->get()->keyBy(fn (Document $d) => (string) $d->id);
+        $haupt = $dokumente->get((string) ($dokumentIds[0] ?? ''));
+        $herkunft = app(FeldHerkunft::class);
+        $widersprueche = (array) ($person['widersprueche'] ?? []);
+
+        foreach (['birth_date', 'gender', 'nationality', 'health_insurance_number'] as $feld) {
+            if (blank($mitglied->{$feld})) {
+                continue;
+            }
+            $herkunft->uebernommen($customer, $mitglied, $feld, $haupt, true, $userId);
+            $w = $widersprueche[$feld] ?? null;
+            $dok = is_array($w) ? $dokumente->get((string) ($w['dokument'] ?? '')) : null;
+            if (is_array($w) && $dok !== null && ! FeldHerkunft::gleich($feld, $mitglied->{$feld}, $w['wert'] ?? '')) {
+                $herkunft->widerspruch($customer, $mitglied, $feld, $dok, (string) $w['wert'], $userId);
+            }
+        }
     }
 }

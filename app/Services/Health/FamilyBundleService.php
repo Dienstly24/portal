@@ -416,7 +416,7 @@ class FamilyBundleService
         }
         if ($ziel === null) {
             $persons[] = array_fill_keys([...self::FELDER, 'company', 'beleg'], null)
-                + ['quellen' => [], 'hinweise' => [], 'dokumente' => [], 'eigene_dokumente' => []];
+                + ['quellen' => [], 'hinweise' => [], 'dokumente' => [], 'eigene_dokumente' => [], 'widersprueche' => []];
             $ziel = array_key_last($persons);
         }
 
@@ -435,6 +435,9 @@ class FamilyBundleService
                 $p[$feld] = $neu;
             } elseif (in_array($feld, ['birth_date', 'gender', 'nationality'], true) && $p[$feld] !== $neu) {
                 $p['hinweise'][] = 'Widerspruechliche Angabe '.$feld.': '.$p[$feld].' / '.$neu.' - bitte pruefen.';
+                // Strukturiert fuer die Feld-Herkunft (Phase 3c): der
+                // abweichende Wert und das Dokument, das ihn nennt.
+                $p['widersprueche'][$feld] ??= ['wert' => (string) $neu, 'dokument' => $dokumentId];
             }
         }
         if (blank($p['company']) && filled($kasse)) {

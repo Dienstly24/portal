@@ -13,7 +13,8 @@ class CustomerFamily extends Model
     public $incrementing = false;
     protected $fillable = ['customer_id', 'name', 'relation', 'birth_date',
         'health_insurance_status', 'health_insurance_company', 'health_insurance_number', 'health_insurance_start',
-        'gender', 'pension_insurance_number', 'tax_id', 'birth_place'];
+        'gender', 'pension_insurance_number', 'tax_id', 'birth_place',
+        'marital_status', 'nationality', 'nationality_code', 'birth_country'];
 
     public const HEALTH_STATUS = ['mitglied' => 'Mitglied', 'familienversichert' => 'Familienversichert'];
     public const GENDERS = ['male' => 'Männlich', 'female' => 'Weiblich'];

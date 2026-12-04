@@ -48,6 +48,7 @@ class Customer extends Model
         'marketing_consent', 'unsubscribed_at', 'unsubscribe_token',
         'health_insurance_number', 'health_insurance_company', 'health_insurance_type',
         'pension_insurance_number', 'tax_id', 'birth_place',
+        'birth_country', 'nationality_code', 'health_insurance_status', 'health_insurance_start',
         'address_street', 'address_house_number', 'address_house_suffix', 'address_zip', 'address_city',
     ];
 

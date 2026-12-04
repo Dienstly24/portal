@@ -39,6 +39,10 @@
         <div class="field"><label>Geburtsort <span class="muted-2xs">(optional)</span></label><input type="text" name="birth_place" value="{{ old('birth_place', $customer->birth_place) }}" placeholder="z.B. Damaskus" aria-label="Geburtsort"></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div class="field"><label>Geburtsland <span class="muted-2xs">(optional)</span></label><input type="text" name="birth_country" value="{{ old('birth_country', $customer->birth_country) }}" placeholder="z.B. Syrien" aria-label="Geburtsland"></div>
+        <div class="field"><label>Staatsangehörigkeit (Code) <span class="muted-2xs">(3 Buchstaben, leer = automatisch)</span></label><input type="text" name="nationality_code" maxlength="3" value="{{ old('nationality_code', $customer->nationality_code) }}" placeholder="z.B. SYR" aria-label="Staatsangehörigkeit (Code)" style="text-transform:uppercase;"></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
         <div class="field"><label>Nationalität *</label><input type="text" name="nationality" required value="{{ old('nationality', $customer->nationality) }}" placeholder="z.B. Deutsch, Syrisch" aria-label="Nationalität"></div>
         <div class="field"><label>Beruf</label><input type="text" name="occupation" value="{{ old('occupation', $customer->occupation) }}" placeholder="z.B. Ingenieur" aria-label="Beruf"></div>
     </div>
@@ -150,10 +154,21 @@
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
             <div class="field"><label>Krankenversicherungsnummer</label><input type="text" name="health_insurance_number" value="{{ old('health_insurance_number', $customer->health_insurance_number) }}" placeholder="KV-Nummer" aria-label="Krankenversicherungsnummer"></div>
-            <div class="field"><label>Rentenversicherungsnummer</label><input type="text" name="pension_insurance_number" value="{{ old('pension_insurance_number', $customer->pension_insurance_number) }}" placeholder="z.B. 65 170439 K 001" aria-label="Rentenversicherungsnummer"></div>
+            <div class="field"><label>SV-/Rentenversicherungsnummer</label><input type="text" name="pension_insurance_number" value="{{ old('pension_insurance_number', $customer->pension_insurance_number) }}" placeholder="z.B. 65 170439 K 001" aria-label="Rentenversicherungsnummer"></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
             <div class="field"><label>Steuer-ID (optional)</label><input type="text" name="tax_id" value="{{ old('tax_id', $customer->tax_id) }}" placeholder="11-stellige Steuer-ID" aria-label="Steuer-ID (optional)"></div>
+            <div class="field"><label>KV-Status</label>
+                <select name="health_insurance_status" style="width:100%;padding:10px 13px;border:1px solid var(--line);border-radius:8px;font-size:14px;" aria-label="KV-Status">
+                    <option value="">—</option>
+                    @foreach(\App\Models\CustomerFamily::HEALTH_STATUS as $kvKey => $kvLabel)
+                    <option value="{{ $kvKey }}" {{ old('health_insurance_status', $customer->health_insurance_status) === $kvKey ? 'selected' : '' }}>{{ $kvLabel }}</option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+            <div class="field"><label>Versicherungsbeginn</label><input type="date" name="health_insurance_start" value="{{ old('health_insurance_start', $customer->health_insurance_start ? \Carbon\Carbon::parse($customer->health_insurance_start)->format('Y-m-d') : '') }}" aria-label="Versicherungsbeginn"></div>
             <div></div>
         </div>
     </div>
@@ -199,6 +214,15 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
             <div class="field"><label>Versicherungsbeginn</label><input type="date" name="family_kv_start[]" aria-label="Versicherungsbeginn"></div>
             <div class="field"><label>Steuernummer / Steuer-ID</label><input type="text" name="family_steuer[]" placeholder="z.B. 12 345 678 901" aria-label="Steuernummer / Steuer-ID"></div>
+            <div class="field"><label>Familienstand</label>
+                <select name="family_familienstand[]" style="width:100%;padding:10px 13px;border:1px solid var(--line);border-radius:8px;font-size:14px;" aria-label="Familienstand">
+                    <option value="">—</option>
+                    @foreach(['ledig','verheiratet','geschieden','verwitwet'] as $ms)
+                    <option value="{{ $ms }}">{{ ucfirst($ms) }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="field"><label>Staatsangehörigkeit</label><input type="text" name="family_nationalitaet[]" placeholder="z.B. Syrien" aria-label="Staatsangehörigkeit"></div>
             <div class="field"><label>Geschlecht</label>
                 <select name="family_geschlecht[]" style="width:100%;padding:10px 13px;border:1px solid var(--line);border-radius:8px;font-size:14px;" aria-label="Geschlecht">
                     <option value="">—</option>
