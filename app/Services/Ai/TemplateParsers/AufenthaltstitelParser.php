@@ -129,7 +129,13 @@ class AufenthaltstitelParser implements DocumentTemplateParser
         $raw = [];
         $surnameIdx = $this->lineIndex('/\b(?:NAMEN|SURNAMES?)\b/i');
         if ($surnameIdx !== null) {
-            $vals = $this->nextNonEmpty($surnameIdx, 2);
+            // Rauschen am Kartenrand (Hologramm, Kante) vorn und hinten weg:
+            // "A ISSA", "10 an ISSA", "Raghad ;" (Betreiber-Meldung
+            // 04.12.2026, CamScanner-Scan).
+            $vals = array_values(array_filter(array_map(
+                fn ($v) => $this->randRauschenWeg($v),
+                $this->nextNonEmpty($surnameIdx, 2)
+            ), fn ($v) => $v !== ''));
             if (isset($vals[0]) && $this->looksLikeName($vals[0])) {
                 $raw['last_name'] = $this->normalizeName($vals[0]);
             }
@@ -138,6 +144,26 @@ class AufenthaltstitelParser implements DocumentTemplateParser
             }
         }
         return $raw;
+    }
+
+    /**
+     * Ein Namenswort hat mindestens zwei Buchstaben und beginnt gross; was
+     * am Anfang oder Ende davon abweicht (einzelner Buchstabe, Ziffern,
+     * Satzzeichen, klein geschriebenes Kurzwort), ist Rauschen vom
+     * Kartenrand. In der Mitte wird nichts entfernt.
+     */
+    private function randRauschenWeg(string $zeile): string
+    {
+        $woerter = preg_split('/\s+/u', trim($zeile)) ?: [];
+        $istWort = fn (string $w) => (bool) preg_match('/^\p{Lu}[\p{L}\-\'’]+$/u', $w);
+        while ($woerter !== [] && ! $istWort($woerter[0])) {
+            array_shift($woerter);
+        }
+        while ($woerter !== [] && ! $istWort((string) end($woerter))) {
+            array_pop($woerter);
+        }
+
+        return implode(' ', $woerter);
     }
 
     /** @param array<string,mixed> $raw */

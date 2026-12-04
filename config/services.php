@@ -340,6 +340,9 @@ return [
         // Duenne Seite (Karte): zweiter Lauf als EIN Textblock (PSM 6), der
         // Lauf mit mehr lesbaren Woertern gewinnt. 0 = aus.
         'zweiter_lauf_unter_zeichen' => env('OCR_ZWEITER_LAUF_UNTER_ZEICHEN', 600),
+        // Ersatzlesung fuer Karten auf farbigem Grund (KI-139): ein Bildpunkt
+        // ist Schrift, wenn ALLE Farbkanaele unter dieser Schwelle liegen.
+        'ersatz_schwelle' => env('OCR_ERSATZ_SCHWELLE', 110),
         'text_layer' => env('OCR_TEXT_LAYER', env('OCR_ENABLED', false)),
         'text_layer_max_pages' => env('OCR_TEXT_LAYER_MAX_PAGES', 15),
         // Oberhalb dieser Zeichenzahl ist ein Dokument fuer die einfache

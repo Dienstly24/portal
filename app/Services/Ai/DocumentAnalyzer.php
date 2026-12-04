@@ -6,6 +6,8 @@ use App\Models\Document;
 use App\Models\SystemSetting;
 use App\Services\Ai\Contracts\DocumentAiProviderInterface;
 use App\Services\Ai\Contracts\DocumentTemplateParser;
+use App\Services\Ai\TemplateParsers\CompositeDocumentTemplateParser;
+use App\Services\Ocr\LiestErsatzfassung;
 use App\Services\Ocr\PdfTextLayerExtractor;
 use App\Services\Ocr\TextExtractorInterface;
 use Illuminate\Support\Facades\Log;
@@ -246,11 +248,35 @@ class DocumentAnalyzer
             // hochgeladene KKH-Beitrittserklaerung)? Ebenfalls gratis lesen.
             if ($freeText !== '') {
                 $parsed = $this->templateParser->parse($freeText);
+                // Eine Karte ohne vollstaendigen Namen ist kein fertiges
+                // Ergebnis: dann gewinnt die Ersatzlesung, wenn sie mehr
+                // Personenfelder liefert.
+                if ($parsed !== null && $this->karteOhneNamen($parsed) && $this->ocr instanceof LiestErsatzfassung) {
+                    $ersatz = $this->ocr->ersatzfassung($binary, $mime);
+                    $besser = $ersatz !== '' ? $this->templateParser->parse($ersatz) : null;
+                    if ($besser !== null && count(array_filter($besser['data']['person'] ?? [])) > count(array_filter($parsed['data']['person'] ?? []))) {
+                        $parsed = $besser;
+                        $freeText = $ersatz;
+                        $this->gelesenerText = $ersatz;
+                    }
+                }
                 if ($parsed !== null) {
                     // OCR-Text eines Scans/Fotos: die Eskalation soll VISION
                     // nutzen (beste Qualitaet bei Scans), nie den fehler-
                     // anfaelligen OCR-Text als "verlaesslich" behandeln.
                     return $this->acceptTemplateOrEscalate($parsed, $binary, $mime, $freeText, false, $reuse);
+                }
+            }
+
+            // Kein Treffer: dieselbe Seite einmal ANDERS vorbereitet lesen
+            // (Karten auf farbigem Grund, siehe LiestErsatzfassung). Nur der
+            // Vorlagen-Treffer zaehlt - ohne Treffer bleibt der erste Text.
+            if ($this->ocr instanceof LiestErsatzfassung) {
+                $ersatz = $this->ocr->ersatzfassung($binary, $mime);
+                if ($ersatz !== '' && ($parsed = $this->templateParser->parse($ersatz)) !== null) {
+                    $this->gelesenerText = $ersatz;
+
+                    return $this->acceptTemplateOrEscalate($parsed, $binary, $mime, $ersatz, false, $reuse);
                 }
             }
         }
@@ -477,6 +503,15 @@ class DocumentAnalyzer
      *   der Vertrag ohne Versicherer und liesse sich NICHT anlegen. Solche
      *   Dokumente muessen zur KI eskalieren (die Vertragsdaten extrahiert).
      */
+    /** @param array<string,mixed> $parsed */
+    private function karteOhneNamen(array $parsed): bool
+    {
+        $person = $parsed['data']['person'] ?? [];
+
+        return in_array($parsed['type'] ?? null, CompositeDocumentTemplateParser::KARTEN, true)
+            && (empty($person['first_name']) || empty($person['last_name']));
+    }
+
     private function ocrResultSufficient(array $result, string $text): bool
     {
         if (mb_strlen($text) > max(200, (int) config('services.ocr.heuristic_max_chars', 2500))) {

@@ -757,6 +757,8 @@ Vollstaendig in `docs/SICHERHEIT_SEC_1_BIS_5.md`, Netzwerkteil in
   eine Fehlzuordnung. Die Traeger-Kennnummer (z.B. 104491707) ist die
   Institutionsnummer der KASSE (bei allen Versicherten gleich) und wird NIE
   als Versichertennummer uebernommen; nur "1 Buchstabe + 9 Ziffern" zaehlt.
+  Werbespruch/Hauptperson/Mehrfachkarten: siehe Abschnitt "Familienerkennung
+  aus Kartenstapeln" (04.12.2026).
   Weitere Karten stehen in `personen`; Button „👪 N Kunden anlegen" im Eingang
   (`SmartDocumentUploadController::createCustomersFromPersons`) legt je Person
   einen Kunden an (bereits erfasste werden gemeldet und uebersprungen),
@@ -5791,6 +5793,71 @@ neue Seitenfassung derselben Idee.
   seine eigenen Dialoge.
 - Offen: Aktivitaeten-Feed (ActivityLog-Aktionen haben keine lesbaren
   Texte).
+
+## Familienerkennung aus Kartenstapeln (Betreiber-Meldung 04.12.2026, KI-138..KI-142)
+
+- **Anlass**: eine DAK-Familie (Vater, Mutter, zwei Kinder) als Adobe-Scan,
+  je Seite Aufenthaltstitel/Ausweis UND Gesundheitskarte. Vorher: Mutter
+  als "Em Loben Cang" (verlesener DAK-Spruch "Ein Leben lang"), keine Kasse,
+  Rueckseite des Vaters ungelesen, hauptversichert vorgeschlagen: der
+  VIERJAEHRIGE Sohn. Dazu zwei CamScanner-Karten auf farbigem Grund, die gar
+  nicht erkannt wurden.
+- **Gesundheitskarte (Vorderseite)**: der Name ist die LETZTE Namenszeile VOR
+  der Versichertennummer, nie die erste; Werbesprueche (auch verlesen,
+  Levenshtein bis 1/3) sind nie ein Name; Rauschen am Zeilenende
+  ("Raghad Issa er") faellt weg. EHIC: "Sharko0" = "Sharkoo" (0/1 hinter
+  Buchstaben).
+- **Versichertennummer** `App\Support\Krankenversichertennummer`:
+  Pruefziffer (Buchstabe zweistellig, Gewichte 1/2, Quersumme, mod 10);
+  OCR-Reparatur hoechstens 2 Zeichen und nur, wenn die Pruefziffer GENAU
+  EINE Lesart bestaetigt. Eine Nummer ohne gueltige Pruefziffer wird wie
+  bisher gelesen, aber im Familienvorschlag als "bitte pruefen" markiert.
+- **Kasse ueber das IK** `App\Support\KassenIk`: NUR Nummern, die auf
+  echten Karten mit dem Namen standen (DAK, BIG, novitas). Unbekanntes IK =
+  Kassenname von der Karte, nie geraten.
+- **Mehrere Karten in einem Dokument** (`CompositeDocumentTemplateParser::
+  KARTEN`): trifft ein Kartenparser, laufen die uebrigen Kartenparser auf dem
+  ganzen Text UND je Seite (`\f`) - Vorder- und Rueckseite auf zwei Seiten
+  erkennt der Ausweis-Parser zusammen nicht. Ergebnis in
+  `data.weitere_karten`; ist es dieselbe Person (Vorname gleich und
+  Familienname gleich - oder einer fehlt und das Geburtsdatum ist gleich),
+  ergaenzt es NUR leere Felder der Hauptperson. MRZ-Namenszeile: 0/1 hinter
+  Buchstaben = O/I ("SHARK00").
+- **Ersatzlesung** (`LiestErsatzfassung`, `TesseractTextExtractor::
+  ersatzfassung`): Schwarz-Weiss nach dem HELLSTEN Farbkanal (Schwelle 110,
+  `OCR_ERSATZ_SCHWELLE` ueber `services.ocr.ersatz_schwelle`), PSM 6. Nur wenn
+  auf der normalen OCR kein Parser griff oder eine Karte ohne vollstaendigen
+  Namen kam - kostet Zeit, nie Geld. Gemessen an beiden CamScanner-Scans.
+- **Familienvorschlag** (`FamilyBundleService`): Personen ueber Versichertennummer
+  -> Name -> Familienname + aehnlicher Vorname zusammengefuehrt, NIE bei
+  widerspruechlichem Geburtsdatum oder zwei verschiedenen gueltigen
+  Nummern; eine Nummer bleibt immer bei ihrer Karte. **HAUPTVERSICHERT nur
+  mit BELEG** (Arbeitsvertrag, Gehaltsabrechnung, Mitgliedsbescheinigung als
+  HAUPTperson des Belegs); eigene KVNR, "Erwerbstaetigkeit erlaubt" und die
+  Namensreihenfolge sind KEIN Beleg. Kein oder mehrere Belegte -> null +
+  Warnung, der Mitarbeiter waehlt (Absenden ohne Wahl wird abgelehnt).
+  Beziehung (Ehepartner/Lebenspartner/Kind/Stiefkind/Enkel/Sonstig) und
+  Status (familienversichert/Mitglied/nicht anlegen) sind GETRENNTE
+  Vorschlaege; "Ehepartner" nur fuer den einzigen weiteren Erwachsenen und
+  nie bei bekannt gleichem Geschlecht. Warnungen: Kind ab 16, beschaeftigtes
+  Kind, fehlendes Geburtsdatum. `bestandPruefen`: Name 40 / Geburtsdatum 30 /
+  Anschrift 20 (PLZ allein 10), ab 70 "moeglicherweise schon im Bestand" -
+  nie automatisch zugeordnet (E-Mail traegt keine Karte, deshalb nicht
+  gewertet).
+- **Anlage** (`createCustomerFromDocuments`): die Akte bekommt NUR die
+  Angaben der Hauptperson (Kontaktdaten bleiben); ein vorbelegter Name einer
+  ANDEREN erkannten Person wird ignoriert (im Browser gefunden: die Akte
+  entstand sonst auf das Kind). Alles in EINER Transaktion
+  (`HealthFamilySetupService` zusaetzlich als Sicherungspunkt); verschobene
+  Dokumentdateien werden bei einem Fehler zurueckgelegt.
+- **Noch offen (Phase 3, eigene PRs)**: Feldstatus/Quelle je Wert fuer
+  Karten, gespeicherte Mitarbeiter-Korrekturen als geprueftes Wissen,
+  Bildvorverarbeitung (Schraeglage/Perspektive), weitere Dokumentarten
+  (Fiktionsbescheinigung, Heiratsurkunde, Schulbescheinigung), unbekannte
+  Dokumente mit Kategorievorschlag.
+- Tests: `FamilienKartenErkennungTest` (anonymisierte Nachbildungen der echten
+  Textebenen), `OcrErsatzlesungTest`, `KrankenversichertennummerTest`,
+  `HealthFamilySwitchTest`.
 
 ## Offene Themen / wartet auf den Betreiber
 

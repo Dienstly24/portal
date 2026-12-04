@@ -8,6 +8,15 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 04.12.2026 - Familienerkennung aus Kartenstapeln: Gesundheitskarte, Mehrfachkarten, Hauptperson nur mit Beleg
+
+- Task: Betreiber-Meldungen (DAK-Familie als Adobe-Scan, CamScanner-Karten) + Spezifikation "Intelligente Familienverwaltung und Krankenversicherungswechsel" + Phase 2 "Integration in das bestehende CRM".
+- Files: Support `Krankenversichertennummer`, `KassenIk` (neu); `GesundheitskarteParser`, `AufenthaltstitelParser`, `CompositeDocumentTemplateParser`, `Concerns/LiestDeutscheAusweiskarte`; `Ocr/LiestErsatzfassung` (neu), `TesseractTextExtractor`, `DocumentAnalyzer`; `Health/FamilyBundleService` (neu geschrieben), `HealthFamilySetupService`; `SmartDocumentUploadController`; V `admin/documents_inbox`; `phpstan-baseline.neon` (-11 Eintraege); Tests `FamilienKartenErkennungTest`, `OcrErsatzlesungTest`, `KrankenversichertennummerTest` (neu), `HealthFamilySwitchTest` (nachgezogen); CLAUDE.md, FEATURE_MAP, KNOWN_ISSUES.
+- Components: Dokumenten-Eingang (Analyse + Familienabschnitt), Kundenanlage aus Vorgaengen. DB: keine Migration. API: `batch_preview`/Inbox-Meta liefern `family_vorschlag`, `family_bestand`; `haupt_suggest` kann jetzt `null` sein.
+- Side effects: ohne Beleg ist KEINE Person als hauptversichert vorausgewaehlt (Absenden verlangt die Wahl); Karten-Dokumente tragen `data.weitere_karten`; Kartenfotos ohne Parser-Treffer brauchen eine zweite OCR-Lesung (Zeit, kein Geld).
+- Tests: volle Suite SQLite + MySQL 8 lokal; `composer lint`/`composer stan` gruen; echte Kundendateien (nicht im Repo) durch die echte Kette: 4 Personen der DAK-Familie mit Versichertennummer, Kasse, Geburtsdatum; beide CamScanner-Karten erkannt; Chromium: Familienabschnitt, Pflichtwahl der Hauptperson, Anlage mit korrekter Akte.
+- Result: ACTIVE.
+
 ## 02.12.2026 - Alle uebrigen Dialoge der Beraterwelt im gemeinsamen Design
 
 - Task: Betreiber "تابع" - die restlichen Dialoge auf dieselben Bausteine wie Aufgaben/Eingang.

@@ -335,6 +335,10 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Alle uebrigen 17 Dialoge der Beraterwelt auf `.dialog` / `.dialog-einfach` (02.12.2026), Waechter-Test gegen `d24-modal-box`
 - Tests `UiModernisierungTest`, `ImprovementRoundTest`, `EingangUndAufgabenDesignTest`, `DialogeUndPdfExportTest` · Status **ACTIVE** (02.12.2026)
 
+### F-108 Familienerkennung aus Kartenstapeln (Krankenkassen-Fall)
+- Support `Krankenversichertennummer`, `KassenIk`; Parser `GesundheitskarteParser`, `AufenthaltstitelParser`, `CompositeDocumentTemplateParser::weitereKarten` (`data.weitere_karten`); OCR `LiestErsatzfassung` (`TesseractTextExtractor::ersatzfassung`, `DocumentAnalyzer`); S `FamilyBundleService` (`detectPersons`, `vorschlag`, `bestandPruefen`), `HealthFamilySetupService` (Transaktion); C `SmartDocumentUploadController` (`buildBatchMeta`: `family_vorschlag`, `family_bestand`; Anlage transaktional); V `admin/documents_inbox` (Familienabschnitt)
+- Tests `FamilienKartenErkennungTest`, `OcrErsatzlesungTest`, `KrankenversichertennummerTest`, `HealthFamilySwitchTest` · Status **ACTIVE** (04.12.2026) · Issues KI-138..KI-142
+
 ## J. Entfernt / tot
 
 ### F-099 AI-Workflow-Engine
