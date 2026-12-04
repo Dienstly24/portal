@@ -24,7 +24,7 @@ use Carbon\CarbonImmutable;
  *
  * ZUSAMMENGEFUEHRT wird eine Person ueber (in dieser Reihenfolge) dieselbe
  * Versichertennummer, denselben Namen, denselben Familiennamen mit
- * aehnlichem Vornamen (OCR: "Sharko" / "Sharkoo") - NIE, wenn
+ * aehnlichem Vornamen (OCR: "Jako" / "Jakoo") - NIE, wenn
  * Geburtsdatum oder Versichertennummer widersprechen. Ein Wert wird nie von
  * einer Person auf eine andere uebertragen; die Versichertennummer gehoert
  * immer nur der Karte, auf der sie steht.
@@ -49,6 +49,13 @@ class FamilyBundleService
         'arbeitsvertrag' => 'Arbeitsvertrag',
         'gehaltsabrechnung' => 'Gehaltsabrechnung',
         'mitgliedsbescheinigung' => 'Mitgliedsbescheinigung',
+        'arbeitgeberbescheinigung' => 'Arbeitgeberbescheinigung',
+    ];
+
+    /** Urkunden, die eine BEZIEHUNG belegen (statt sie aus dem Alter zu raten). */
+    public const BEZIEHUNGS_BELEGE = [
+        'heiratsurkunde' => 'Heiratsurkunde',
+        'geburtsurkunde' => 'Geburtsurkunde',
     ];
 
     private const FELDER = ['first_name', 'last_name', 'birth_date', 'gender', 'health_insurance_number',
@@ -76,7 +83,7 @@ class FamilyBundleService
                 // Ein Beleg gilt nur fuer die HAUPTPERSON des Belegs (der
                 // Arbeitnehmer), nie fuer weitere Personen darin.
                 $beleg = $istHaupt ? (self::BELEGE[$typ] ?? null) : null;
-                $this->aufnehmen($persons, $kandidat, $kasse, $kartenQuelle ?? $quelle, $beleg);
+                $this->aufnehmen($persons, $kandidat, $kasse, $kartenQuelle ?? $quelle, $beleg, (string) $doc->id, $istHaupt);
             }
         }
 
@@ -109,9 +116,10 @@ class FamilyBundleService
      * Status je Person sowie Warnungen. Alles ist VORAUSWAHL.
      *
      * @param list<array<string,mixed>> $persons
-     * @return array{haupt_index: ?int, warnungen: list<string>, beziehung: array<int,string>, status: array<int,string>}
+     * @param list<array{von:int,zu:int,art:string,beleg:string}> $beziehungen aus beziehungen()
+     * @return array{haupt_index: ?int, warnungen: list<string>, beziehung: array<int,string>, status: array<int,string>, beziehung_beleg: array<int,string>}
      */
-    public function vorschlag(array $persons): array
+    public function vorschlag(array $persons, array $beziehungen = []): array
     {
         $belegt = [];
         foreach ($persons as $i => $p) {
@@ -137,8 +145,27 @@ class FamilyBundleService
         $status = [];
         $hauptPerson = $haupt !== null ? $persons[$haupt] : null;
         $erwachsene = count(array_filter($persons, fn ($p) => empty($p['ist_kind'])));
+        $belegtDurch = [];
         foreach ($persons as $i => $p) {
             if ($i === $haupt) {
+                continue;
+            }
+            // BELEGTE Beziehung (Heirats-/Geburtsurkunde) schlaegt jede
+            // Ableitung aus Alter und Anzahl der Erwachsenen.
+            $urkunde = $haupt !== null ? $this->belegteBeziehung($beziehungen, $haupt, $i, $p) : null;
+            if ($urkunde !== null) {
+                [$beziehung[$i], $belegtDurch[$i], $warnung] = $urkunde;
+                $status[$i] = ! empty($p['beleg']) && empty($p['ist_kind']) ? 'mitglied' : 'familienversichert';
+                if ($warnung !== null) {
+                    $warnungen[] = $warnung;
+                }
+                if (! empty($p['ist_kind']) && ($p['alter'] ?? 0) >= 16) {
+                    $warnungen[] = $this->anzeigename($p).' ist '.$p['alter'].' Jahre alt - eigene Beschaeftigung/Ausbildung und Einkommensgrenze pruefen.';
+                }
+                if (empty($p['birth_date'])) {
+                    $warnungen[] = 'Geburtsdatum von '.$this->anzeigename($p).' fehlt - bitte nachtragen.';
+                }
+
                 continue;
             }
             if (! empty($p['ist_kind'])) {
@@ -165,7 +192,101 @@ class FamilyBundleService
             }
         }
 
-        return ['haupt_index' => $haupt, 'warnungen' => $warnungen, 'beziehung' => $beziehung, 'status' => $status];
+        return ['haupt_index' => $haupt, 'warnungen' => $warnungen, 'beziehung' => $beziehung, 'status' => $status, 'beziehung_beleg' => $belegtDurch];
+    }
+
+    /**
+     * Beziehungen, die eine URKUNDE im Vorgang belegt: Heiratsurkunde
+     * (Ehepartner) und Geburtsurkunde (Mutter/Vater -> Kind). Indizes wie in
+     * $persons (Ergebnis von detectPersons fuer dieselben Dokumente).
+     *
+     * @param iterable<Document> $documents
+     * @param list<array<string,mixed>> $persons
+     * @return list<array{von:int,zu:int,art:string,beleg:string}>
+     */
+    public function beziehungen(iterable $documents, array $persons): array
+    {
+        $out = [];
+        foreach ($documents as $doc) {
+            $typ = (string) ($doc->ai_type ?? '');
+            $data = $doc->getAttribute('ai_extracted');
+            if (! isset(self::BEZIEHUNGS_BELEGE[$typ]) || ! is_array($data) || ! is_array($data['person'] ?? null)) {
+                continue;
+            }
+            $haupt = $this->indexVon($persons, $data['person']);
+            foreach ((array) ($data['personen'] ?? []) as $weitere) {
+                if (! is_array($weitere)) {
+                    continue;
+                }
+                $andere = $this->indexVon($persons, $weitere);
+                if ($haupt === null || $andere === null || $haupt === $andere) {
+                    continue;
+                }
+                $rolle = (string) ($weitere['relation'] ?? '');
+                if ($typ === 'heiratsurkunde' && $rolle === 'ehepartner') {
+                    $out[] = ['von' => $haupt, 'zu' => $andere, 'art' => 'ehe', 'beleg' => self::BEZIEHUNGS_BELEGE[$typ]];
+                } elseif ($typ === 'geburtsurkunde' && in_array($rolle, ['mutter', 'vater'], true)) {
+                    // Elternteil -> Kind (die Hauptperson der Urkunde).
+                    $out[] = ['von' => $andere, 'zu' => $haupt, 'art' => 'eltern', 'beleg' => self::BEZIEHUNGS_BELEGE[$typ]];
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Beziehung zwischen Hauptperson und Person $i laut Urkunde.
+     *
+     * @param list<array{von:int,zu:int,art:string,beleg:string}> $beziehungen
+     * @param array<string,mixed> $p
+     * @return array{0:string,1:string,2:?string}|null [Beziehung, Beleg, Warnung]
+     */
+    private function belegteBeziehung(array $beziehungen, int $haupt, int $i, array $p): ?array
+    {
+        $ehe = fn (int $a, int $b) => collect($beziehungen)->first(fn ($r) => $r['art'] === 'ehe'
+            && (($r['von'] === $a && $r['zu'] === $b) || ($r['von'] === $b && $r['zu'] === $a)));
+        $elternVon = fn (int $kind) => collect($beziehungen)->where('art', 'eltern')->where('zu', $kind);
+
+        if (($r = $ehe($haupt, $i)) !== null) {
+            return ['Ehepartner', 'laut '.$r['beleg'], null];
+        }
+        $eltern = $elternVon($i);
+        if ($eltern->isEmpty()) {
+            return null;
+        }
+        if (($r = $eltern->firstWhere('von', $haupt)) !== null) {
+            return ['Kind', 'laut '.$r['beleg'], null];
+        }
+        // Die Urkunde nennt die Eltern - die Hauptperson ist nicht darunter.
+        $partner = collect($beziehungen)->where('art', 'ehe')
+            ->map(fn ($r) => $r['von'] === $haupt ? $r['zu'] : ($r['zu'] === $haupt ? $r['von'] : null))
+            ->filter(fn ($v) => $v !== null)->all();
+        if ($eltern->contains(fn ($r) => in_array($r['von'], $partner, true))) {
+            return ['Stiefkind', 'laut Geburts- und Heiratsurkunde',
+                'Laut Geburtsurkunde ist '.$this->anzeigename($p).' nicht das Kind der Hauptperson, sondern des Ehepartners - Stiefkind bitte bestaetigen.'];
+        }
+
+        return ['Sonstig', 'laut Geburtsurkunde',
+            'Laut Geburtsurkunde ist die Hauptperson nicht Elternteil von '.$this->anzeigename($p).' - Beziehung bitte pruefen.'];
+    }
+
+    /**
+     * @param list<array<string,mixed>> $persons
+     * @param array<string,mixed> $kandidat
+     */
+    private function indexVon(array $persons, array $kandidat): ?int
+    {
+        if ($this->nameKey($kandidat) === '') {
+            return null;
+        }
+        foreach ($persons as $i => $p) {
+            if ($this->dieselbePerson($p, $kandidat)) {
+                return $i;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -281,7 +402,7 @@ class FamilyBundleService
      * @param array<int, array<string,mixed>> $persons
      * @param array<string,mixed> $kandidat
      */
-    private function aufnehmen(array &$persons, array $kandidat, ?string $kasse, string $quelle, ?string $beleg): void
+    private function aufnehmen(array &$persons, array $kandidat, ?string $kasse, string $quelle, ?string $beleg, string $dokumentId = '', bool $istHaupt = false): void
     {
         if ($this->nameKey($kandidat) === '') {
             return;
@@ -295,7 +416,7 @@ class FamilyBundleService
         }
         if ($ziel === null) {
             $persons[] = array_fill_keys([...self::FELDER, 'company', 'beleg'], null)
-                + ['quellen' => [], 'hinweise' => []];
+                + ['quellen' => [], 'hinweise' => [], 'dokumente' => [], 'eigene_dokumente' => []];
             $ziel = array_key_last($persons);
         }
 
@@ -309,7 +430,7 @@ class FamilyBundleService
                 $p[$feld] = $neu;
             } elseif ($feld === 'first_name' && mb_strlen((string) $neu) > mb_strlen((string) $p[$feld])
                 && $this->vornameAehnlich((string) $p[$feld], (string) $neu)) {
-                // "Sharko" (verlesen) gegen "Sharkoo": die vollstaendigere
+                // "Jako" (verlesen) gegen "Jakoo": die vollstaendigere
                 // Lesung gewinnt.
                 $p[$feld] = $neu;
             } elseif (in_array($feld, ['birth_date', 'gender', 'nationality'], true) && $p[$feld] !== $neu) {
@@ -324,6 +445,15 @@ class FamilyBundleService
         }
         if (! in_array($quelle, $p['quellen'], true)) {
             $p['quellen'][] = $quelle;
+        }
+        // Welche Dokumente nennen die Person - und in welchen ist sie die
+        // HAUPTperson (ihr Ausweis, ihre Karte, ihre Abrechnung)? Daraus
+        // entsteht die Zuordnung Dokument -> Familienmitglied.
+        if ($dokumentId !== '' && ! in_array($dokumentId, $p['dokumente'], true)) {
+            $p['dokumente'][] = $dokumentId;
+        }
+        if ($dokumentId !== '' && $istHaupt && ! in_array($dokumentId, $p['eigene_dokumente'], true)) {
+            $p['eigene_dokumente'][] = $dokumentId;
         }
         unset($p);
     }
@@ -368,7 +498,7 @@ class FamilyBundleService
             && filled($a['birth_date'] ?? null) && ($a['birth_date'] === ($b['birth_date'] ?? null));
     }
 
-    /** "Sharko" ~ "Sharkoo", "Mohamed" ~ "Mohammed" - hoechstens 2 Zeichen Abstand, Anfang gleich. */
+    /** "Jako" ~ "Jakoo", "Mohamed" ~ "Mohammed" - hoechstens 2 Zeichen Abstand, Anfang gleich. */
     private function vornameAehnlich(string $a, string $b): bool
     {
         $na = $this->norm($a);
@@ -422,6 +552,7 @@ class FamilyBundleService
             'reisepass' => 'Reisepass',
             'geburtsurkunde' => 'Geburtsurkunde',
             'familienversicherung' => 'Antrag Familienversicherung',
+            'heiratsurkunde' => 'Heiratsurkunde',
             default => self::BELEGE[$typ] ?? ($typ !== '' ? ucfirst(str_replace('_', ' ', $typ)) : 'Dokument'),
         };
     }

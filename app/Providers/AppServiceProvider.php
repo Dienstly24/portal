@@ -77,6 +77,7 @@ use App\Services\Ai\TemplateParsers\GehaltsabrechnungParser;
 use App\Services\Ai\TemplateParsers\GesundheitskarteParser;
 use App\Services\Ai\TemplateParsers\GewerbeBeratungsdokumentationParser;
 use App\Services\Ai\TemplateParsers\GruenweltLieferbestaetigungParser;
+use App\Services\Ai\TemplateParsers\HeiratsurkundeParser;
 use App\Services\Ai\TemplateParsers\InterlloydPoliceParser;
 use App\Services\Ai\TemplateParsers\ItzehoerKfzPoliceParser;
 use App\Services\Ai\TemplateParsers\KkhBeitrittserklaerungParser;
@@ -238,6 +239,7 @@ class AppServiceProvider extends ServiceProvider
                 $app->make(GesundheitskarteParser::class),
                 $app->make(GehaltsabrechnungParser::class),
                 $app->make(ArbeitsvertragParser::class),
+                $app->make(HeiratsurkundeParser::class),
                 $app->make(GeburtsurkundeParser::class),
                 $app->make(ReisepassMrzParser::class),
                 $app->make(MeldebestaetigungParser::class),

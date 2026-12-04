@@ -5805,7 +5805,7 @@ neue Seitenfassung derselben Idee.
 - **Gesundheitskarte (Vorderseite)**: der Name ist die LETZTE Namenszeile VOR
   der Versichertennummer, nie die erste; Werbesprueche (auch verlesen,
   Levenshtein bis 1/3) sind nie ein Name; Rauschen am Zeilenende
-  ("Raghad Issa er") faellt weg. EHIC: "Sharko0" = "Sharkoo" (0/1 hinter
+  ("Lina Muster er") faellt weg. EHIC: "Jako0" = "Jakoo" (0/1 hinter
   Buchstaben).
 - **Versichertennummer** `App\Support\Krankenversichertennummer`:
   Pruefziffer (Buchstabe zweistellig, Gewichte 1/2, Quersumme, mod 10);
@@ -5822,7 +5822,7 @@ neue Seitenfassung derselben Idee.
   `data.weitere_karten`; ist es dieselbe Person (Vorname gleich und
   Familienname gleich - oder einer fehlt und das Geburtsdatum ist gleich),
   ergaenzt es NUR leere Felder der Hauptperson. MRZ-Namenszeile: 0/1 hinter
-  Buchstaben = O/I ("SHARK00").
+  Buchstaben = O/I ("JAK00").
 - **Ersatzlesung** (`LiestErsatzfassung`, `TesseractTextExtractor::
   ersatzfassung`): Schwarz-Weiss nach dem HELLSTEN Farbkanal (Schwelle 110,
   `OCR_ERSATZ_SCHWELLE` ueber `services.ocr.ersatz_schwelle`), PSM 6. Nur wenn
@@ -5858,6 +5858,67 @@ neue Seitenfassung derselben Idee.
 - Tests: `FamilienKartenErkennungTest` (anonymisierte Nachbildungen der echten
   Textebenen), `OcrErsatzlesungTest`, `KrankenversichertennummerTest`,
   `HealthFamilySwitchTest`.
+
+## Universelle Dokumentenerkennung, Phase 3a (Betreiber-Auftrag + MASTER DEVELOPMENT SPECIFICATION 04.12.2026, KI-143..KI-145)
+
+Plan, Fahrplan 3a-3g und Messung: `docs/UNIVERSELLE_DOKUMENTENERKENNUNG.md`.
+
+- **Die Vorlagen-Parser bleiben die spezialisierten Module VORN**; dahinter
+  liegt EINE universelle Schicht (`app/Services/Ai/Universal/`). Neuer Typ =
+  ein Eintrag in `DokumentSignaturen::SIGNATUREN` (Ueberschriften,
+  Fachwoerter mit Gewicht, Strukturmerkmale aus `Merkmale::finde`), kein
+  Parser. Plus ein Eintrag in `Document::AI_TYPES` (sonst zwingt
+  AnalyzeDocumentJob den Typ auf `sonstiges`).
+- **Klassifikation nach PUNKTEN mit Sicherheit** (`UniverselleKlassifikation`):
+  Ueberschrift im Kopf 8, weiter unten 3, dazu Woerter/Merkmale.
+  `erkannt` ab 10 Punkten UND 4 Abstand zum Zweiten - eine Ueberschrift
+  ALLEIN ist nur `vermutet`; unter 5 = `unbekannt` ("Unbekannter
+  Dokumenttyp - manuelle Pruefung" + Alternativen). Gesperrte Titel werden
+  nur bei Folgen EINZELNER Buchstaben zusammengezogen (sonst steckt
+  "rechnung" in "Abrechnung"). Wortgrenzen sind Pflicht.
+- **Universelle Felder nur BESCHRIFTET** (`UniverselleFelder`): dieselbe
+  Beschriftung mit VERSCHIEDENEN Werten (Kind/Mutter/Vater) = keiner wird
+  uebernommen. Textebene = `sicher`, OCR = `pruefen`; Kennungen mit
+  gueltiger Pruefziffer sind `sicher` (`App\Support\Kennung`: IBAN Mod 97,
+  RVNR, Steuer-ID ISO 7064; KVNR wie bisher). Mehrere IBAN = `widerspruch`.
+  "Geburtsort: Aleppo; SYR" -> Ort "Aleppo"; der Code ist das Geburtsland,
+  nie der Ort, und der Geburtsort wird NIE aus der Staatsangehoerigkeit
+  abgeleitet. Dreibuchstaben-Codes ueber `App\Support\Laendercode`
+  (Landname wie bisher in der Akte, Adjektiv verfuegbar; unbekannt = roh).
+- **Umschlag `data.erkennung` an JEDEM Ergebnis** (Vorlage, universell, KI):
+  typ, sicherheit, quelle (vorlage/universell/ki), alternativen, seiten
+  (je Seite Typ + Rolle vorderseite/rueckseite/vorder_und_rueckseite/
+  seite/folgeseite), felder (Feldstatus), layout (sha1 des
+  Signatur-Vokabulars + Seitenzahl - KEINE Personendaten), hinweise,
+  vorschlaege. Gesetzt in `DocumentAnalyzer::analyze()`; ein Fehler darin
+  bricht die Analyse nie ab.
+- **Korrekturen werden VORSCHLAEGE, nie Regeln** (`KorrekturWissen`,
+  Tabelle `erkennung_korrekturen`, alte/neue Werte verschluesselt): ab 2
+  gleichen Typ-Korrekturen fuer dieselbe Layout-Kennung erscheint ein
+  Hinweis. Das Erfassen schluckt jeden Fehler. Die Oberflaeche dafuer
+  kommt in 3b.
+- **Heiratsurkunde** (`HeiratsurkundeParser`, VOR der Geburtsurkunde):
+  nur die Seite mit dem Titel; Spaltenform "Ehemann | Ehefrau" (OCR mit
+  EINEM Leerzeichen: Namen nur bei genau einer gueltigen Trennstelle, sonst
+  gibt die Vorlage auf) oder Abschnittsform. Ehe ist BELEGT, aber nie
+  automatisch "familienversichert".
+- **Familie aus Urkunden** (`FamilyBundleService::beziehungen`): Heirats-
+  und Geburtsurkunde belegen Ehepartner/Kind auch bei verschiedenen
+  Familiennamen; `vorschlag($persons, $beziehungen)` nimmt das vor jede
+  Ableitung aus Alter/Anzahl (`beziehung_beleg` nennt die Urkunde).
+- **Gehaltsabrechnung**: "Abrechnung der Brutto/Netto-Bezuege" (DATEV),
+  Absenderzeile mit "*" getrennt, Arbeitgeber ueber Rechtsform; ein
+  ZWEISTELLIGES Geburtsjahr nur, wenn genau eine gueltige RVNR dasselbe
+  TTMMJJ traegt; Kasse ueber `Krankenkassenname` (mehrere verschiedene =
+  keine). SV-Nr./Steuer-ID werden weiterhin NICHT uebernommen (3c/3d).
+- **Geburtsurkunde vom Foto**: "Ort, Tag und Uhrzeit der Geburt" und
+  Beschriftung/Wert mit EINEM Leerzeichen.
+- `documents.customer_family_id` (nullable, nullOnDelete) existiert; die
+  Anlage fuellt sie ab 3b.
+- **Testdaten nur synthetisch** (`tests/Fixtures/Dokumente/`: Chromium-
+  Repliken + Tesseract, erfundene Namen, Pruefziffern gueltig erzeugt).
+- Tests: `UniverselleErkennungTest`, `UniverselleErkennungVorlagenTest`,
+  `HeiratsurkundeParserTest`.
 
 ## Offene Themen / wartet auf den Betreiber
 

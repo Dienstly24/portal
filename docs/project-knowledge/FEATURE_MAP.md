@@ -339,6 +339,10 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Support `Krankenversichertennummer`, `KassenIk`; Parser `GesundheitskarteParser`, `AufenthaltstitelParser`, `CompositeDocumentTemplateParser::weitereKarten` (`data.weitere_karten`); OCR `LiestErsatzfassung` (`TesseractTextExtractor::ersatzfassung`, `DocumentAnalyzer`); S `FamilyBundleService` (`detectPersons`, `vorschlag`, `bestandPruefen`), `HealthFamilySetupService` (Transaktion); C `SmartDocumentUploadController` (`buildBatchMeta`: `family_vorschlag`, `family_bestand`; Anlage transaktional); V `admin/documents_inbox` (Familienabschnitt)
 - Tests `FamilienKartenErkennungTest`, `OcrErsatzlesungTest`, `KrankenversichertennummerTest`, `HealthFamilySwitchTest` · Status **ACTIVE** (04.12.2026) · Issues KI-138..KI-142
 
+### F-109 Universelle Dokumentenerkennung (Phase 3a)
+- `app/Services/Ai/Universal/` (`DokumentSignaturen`, `Merkmale`, `UniverselleKlassifikation`, `Seitenanalyse`, `UniverselleFelder`, `UniversalDocumentRecognizer`, `KorrekturWissen`); Support `Kennung`, `Krankenkassenname`, `Laendercode`; Parser `HeiratsurkundeParser` (neu), `GeburtsurkundeParser`, `GehaltsabrechnungParser`; S `DocumentAnalyzer` (Umschlag `data.erkennung`), `FamilyBundleService::beziehungen`; M `ErkennungKorrektur`; DB `erkennung_korrekturen`, `documents.customer_family_id`
+- Tests `UniverselleErkennungTest`, `UniverselleErkennungVorlagenTest`, `HeiratsurkundeParserTest` · Status **ACTIVE** (04.12.2026) · Issues KI-143..KI-145 · Fahrplan 3b-3g in `docs/UNIVERSELLE_DOKUMENTENERKENNUNG.md`
+
 ## J. Entfernt / tot
 
 ### F-099 AI-Workflow-Engine

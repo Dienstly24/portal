@@ -18,7 +18,7 @@ use Tests\TestCase;
 /**
  * Ersatzlesung fuer Karten auf farbigem Grund (Betreiber-Meldung
  * 04.12.2026): CamScanner-Scans von Aufenthaltstitel und DAK-Karte lieferten
- * in der normalen OCR keinen verwertbaren Namen ("10 an ISSA", kein
+ * in der normalen OCR keinen verwertbaren Namen ("10 an MUSTER", kein
  * Vorname) - kein Parser griff, das Dokument landete als "Sonstiges". Die
  * Schwarz-Weiss-Fassung nach dem hellsten Farbkanal las alles. Die Texte
  * sind nachgebildet, Namen und Nummern erfunden.

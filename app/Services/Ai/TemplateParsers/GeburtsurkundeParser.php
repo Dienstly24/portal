@@ -82,9 +82,17 @@ class GeburtsurkundeParser implements DocumentTemplateParser
                 ? 'male'
                 : (str_contains($l, 'weiblich') ? 'female' : null);
         }
-        // Ort, Tag der Geburt (im Kopf, vor "Kind").
-        if (preg_match('/Ort,\s*Tag der Geburt\s+([A-ZÄÖÜ][\p{L}.\- ]+?),?\s+(\d{2})\.(\d{2})\.(\d{4})/u', $this->text(), $m)) {
-            $child['birth_place'] = trim($m[1]);
+        // Ort und Tag der Geburt - NUR im Kopf vor "Kind": unten steht mit
+        // "Ort, Tag" das AUSSTELLUNGSdatum. Die Beschriftung hat mehrere
+        // Bauformen ("Ort, Tag der Geburt", "Ort, Tag und Uhrzeit der
+        // Geburt") und bricht in der OCR um ("Uhrzeitder Castrop-Rauxel,
+        // 09.02.2023," / "Geburt 18:26 Uhr", gemessen 04.12.2026).
+        $kopf = implode("\n", array_slice($this->lines, 0, $kindIdx ?? count($this->lines)));
+        if (preg_match('/Ort,\s*Tag\b([^\n]*?),?\s+(\d{2})\.(\d{2})\.(\d{4})/u', $kopf, $m)) {
+            $ort = trim((string) preg_replace('/^(?:\s*(?:und|Uhrzeit|der|Geburt|Uhrzeitder|Tag)\b)+/iu', '', $m[1]), " ,\t");
+            if (preg_match('/^\p{Lu}[\p{L}.\-]+(?:[ \-][\p{L}.\-]+){0,3}$/u', $ort)) {
+                $child['birth_place'] = $ort;
+            }
             $child['birth_date'] = $m[4].'-'.$m[3].'-'.$m[2];
         }
         $person = $this->validatedPerson(array_filter($child, fn ($v) => $v !== null && $v !== ''));
@@ -162,7 +170,9 @@ class GeburtsurkundeParser implements DocumentTemplateParser
     private function labelIn(string $label, int $from, int $to): ?string
     {
         for ($i = max(0, $from); $i < min($to, count($this->lines)); $i++) {
-            if (preg_match('/^\s*'.preg_quote($label, '/').'(?:\(n\))?\s*:?\s{2,}(\S.*?)\s*$/u', $this->lines[$i], $m)) {
+            // Die OCR trennt Beschriftung und Wert oft nur mit EINEM
+            // Leerzeichen ("Vorname(n) Lana") - die Textebene mit mehreren.
+            if (preg_match('/^\s*'.preg_quote($label, '/').'(?:\(n\))?\s*:?\s+(\S.*?)\s*$/u', $this->lines[$i], $m)) {
                 return trim($m[1]);
             }
         }
@@ -193,10 +203,5 @@ class GeburtsurkundeParser implements DocumentTemplateParser
     private function displayDate(string $iso): string
     {
         return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $iso, $m) ? $m[3].'.'.$m[2].'.'.$m[1] : $iso;
-    }
-
-    private function text(): string
-    {
-        return implode("\n", $this->lines);
     }
 }

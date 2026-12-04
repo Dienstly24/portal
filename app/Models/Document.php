@@ -12,7 +12,7 @@ class Document extends Model
 {
     protected $keyType = 'string';
     public $incrementing = false;
-    protected $fillable = ['customer_id', 'contract_id', 'intake_batch', 'category', 'file_name', 'file_path', 'disk', 'visibility', 'color', 'uploaded_by', 'updated_by', 'file_size', 'content_hash', 'duplicate_of',
+    protected $fillable = ['customer_id', 'customer_family_id', 'contract_id', 'intake_batch', 'category', 'file_name', 'file_path', 'disk', 'visibility', 'color', 'uploaded_by', 'updated_by', 'file_size', 'content_hash', 'duplicate_of',
         'ai_status', 'ai_type', 'ai_confidence', 'ai_source', 'ki_freigabe_offen', 'ai_summary', 'ai_extracted', 'ai_error', 'ai_processed_at', 'page_count', 'vermittler_import_id'];
 
     public const CATEGORIES = ['contract' => 'Verträge', 'police' => 'Policen', 'invoice' => 'Rechnungen', 'identity' => 'Identität', 'claim' => 'Schaden', 'other' => 'Sonstige'];
@@ -40,6 +40,18 @@ class Document extends Model
         'gesundheitskarte' => ['label' => 'Gesundheitskarte',     'category' => 'identity'],
         'geburtsurkunde' => ['label' => 'Geburtsurkunde',       'category' => 'identity'],
         'familienbescheinigung' => ['label' => 'Familienbescheinigung', 'category' => 'identity'],
+        // Universelle Erkennung (Phase 3, 04.12.2026): Typen, die vorher als
+        // "Sonstiges" landeten. Erkannt ueber die Signaturen in
+        // App\Services\Ai\Universal\DokumentSignaturen, nicht ueber Vorlagen.
+        'heiratsurkunde' => ['label' => 'Heirats-/Eheurkunde', 'category' => 'identity'],
+        'fiktionsbescheinigung' => ['label' => 'Fiktionsbescheinigung', 'category' => 'identity'],
+        'aufenthaltsgestattung' => ['label' => 'Aufenthaltsgestattung', 'category' => 'identity'],
+        'duldung' => ['label' => 'Duldung', 'category' => 'identity'],
+        'schulbescheinigung' => ['label' => 'Schul-/Studienbescheinigung', 'category' => 'other'],
+        'arbeitgeberbescheinigung' => ['label' => 'Arbeitgeberbescheinigung', 'category' => 'other'],
+        'steuerbescheinigung' => ['label' => 'Steuer-Mitteilung (Steuer-ID/ELStAM)', 'category' => 'other'],
+        'kontoauszug' => ['label' => 'Kontoauszug/Bankbestaetigung', 'category' => 'other'],
+        'versicherungsnachweis' => ['label' => 'Versicherungsnachweis', 'category' => 'other'],
         'gehaltsabrechnung' => ['label' => 'Gehaltsabrechnung',    'category' => 'other'],
         'arbeitsvertrag' => ['label' => 'Arbeitsvertrag',       'category' => 'other'],
         'personalausweis' => ['label' => 'Personalausweis',      'category' => 'identity'],
