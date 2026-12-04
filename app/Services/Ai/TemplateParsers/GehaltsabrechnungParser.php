@@ -5,7 +5,10 @@ namespace App\Services\Ai\TemplateParsers;
 use App\Services\Ai\Concerns\LiestSpalten;
 use App\Services\Ai\Concerns\ValidatesExtractedFields;
 use App\Services\Ai\Contracts\DocumentTemplateParser;
+use App\Services\Ai\KrankenkasseType;
 use App\Support\Adresszeile;
+use App\Support\Kennung;
+use App\Support\Krankenkassenname;
 
 /**
  * Gratis-Parser fuer die Entgelt-/Gehaltsabrechnung (Lohnabrechnung). Diese
@@ -48,6 +51,10 @@ class GehaltsabrechnungParser implements DocumentTemplateParser
         'ENTGELTBESCHEINIGUNG', 'VERDIENSTABRECHNUNG', 'VERDIENSTBESCHEINIGUNG',
         'ENTGELTNACHWEIS', 'BEZUEGEMITTEILUNG', 'BEZÜGEMITTEILUNG',
         'LOHN- UND GEHALTSABRECHNUNG', 'VERGUETUNGSABRECHNUNG', 'VERGÜTUNGSABRECHNUNG',
+        // DATEV-Lohn ("Abrechnung der Brutto/Netto-Bezuege", Betreiber-Upload
+        // 04.12.2026) - vorher griff der Parser nur zufaellig ueber
+        // "Verdienstbescheinigung" im Kleingedruckten.
+        'BRUTTO/NETTO-BEZÜGE', 'BRUTTO/NETTO-BEZUEGE', 'BRUTTO-NETTO-ABRECHNUNG',
     ];
 
     /** @var list<string> */
@@ -75,20 +82,41 @@ class GehaltsabrechnungParser implements DocumentTemplateParser
             return null; // ohne Namen der normalen Analyse/KI ueberlassen
         }
 
-        // Krankenkasse (rechte Merkmalsspalte).
+        // Krankenkasse: zuerst ein bekannter KASSENNAME im Text ("EK DAK
+        // Gesundheit", "Einzugsstelle 061 AOK Rheinland/Hamburg"). Der Wert
+        // hinter der Beschriftung "Krankenkasse" ist in Tabellen-Layouts
+        // oft die naechste KOPFZELLE ("KK % 8 PGRS", gemessen 04.12.2026) -
+        // er zaehlt nur, wenn er sich als Kasse einordnen laesst.
         $health = [];
-        $kk = $this->labelValue('Krankenkasse');
-        if ($kk !== null && mb_strlen($kk) >= 2 && ! preg_match('/beitrag/i', $kk)) {
+        $kk = Krankenkassenname::imText($this->text());
+        if ($kk === null) {
+            $kk = $this->labelValue('Krankenkasse');
+            if ($kk !== null && (preg_match('/beitrag|%/i', $kk) || KrankenkasseType::resolve($kk) === null)) {
+                $kk = null;
+            }
+        }
+        if ($kk !== null) {
             $health['health_insurance_company'] = $kk;
             $health['health_insurance_type'] = 'gesetzlich';
         }
         $health = $this->validatedHealth($health);
 
-        // Ueberweisungskonto = IBAN des Arbeitnehmers.
+        // Ueberweisungskonto = IBAN des Arbeitnehmers. Nur mit gueltiger
+        // Pruefziffer. Zwischen "IBAN" und dem Wert steht je nach Programm
+        // ") : ", ":" oder eine Kostenstelle ("IBAN\n0000000 DE89 ...");
+        // manche Programme schreiben "Konto". Ohne eindeutige Beschriftung
+        // gilt die IBAN nur, wenn sie die EINZIGE gueltige im Text ist.
         $bank = [];
-        // Zwischen "IBAN" und dem Wert steht je nach Programm ") : " oder ":".
-        if (preg_match('/IBAN[^A-Z0-9]{0,8}(DE\d{2}(?:\s?\d){18})\b/u', $this->text(), $m)) {
-            $bank['iban'] = strtoupper((string) preg_replace('/\s+/', '', $m[1]));
+        $iban = null;
+        if (preg_match('/(?:IBAN|Konto)[^A-Z]{0,30}?(DE\s?\d{2}(?:\s?\d){18})\b/u', $this->text(), $m)
+            && Kennung::iban($m[1])) {
+            $iban = (string) preg_replace('/\s+/', '', $m[1]);
+        } else {
+            $alle = Kennung::ibansImText($this->text());
+            $iban = count($alle) === 1 ? $alle[0] : null;
+        }
+        if ($iban !== null) {
+            $bank['iban'] = $iban;
             $name = trim(($person['first_name'] ?? '').' '.($person['last_name'] ?? ''));
             if ($name !== '') {
                 $bank['account_holder'] = $name;
@@ -96,7 +124,18 @@ class GehaltsabrechnungParser implements DocumentTemplateParser
         }
         $bank = $this->validatedBank($bank);
 
-        $employer = $person['employer_name'] ?? $this->employerByLegalForm();
+        $employer = $person['employer_name'] ?? null;
+        if ($employer === null) {
+            $absender = $this->absenderzeile() ?? $this->employerByLegalForm();
+            if ($absender !== null) {
+                $employer = $absender['name'];
+                $person['employer_name'] = $absender['name'];
+                if ($absender['anschrift'] !== '') {
+                    $person['employer_address'] = $absender['anschrift'];
+                }
+                $person = $this->validatedPerson($person);
+            }
+        }
         $brutto = $this->amountAfter('Gesamtbrutto');
         $netto = $this->firstAmount(['Gesamtnetto', 'Gesetzliches Netto', 'Netto-Verdienst', 'Auszahlungsbetrag']);
         $month = $this->periodLabel();
@@ -160,6 +199,8 @@ class GehaltsabrechnungParser implements DocumentTemplateParser
         // Beschriftung - "Geburtsdatum: 12.03.1990" hat nur EIN Leerzeichen.
         if (preg_match('/Geburtsdatum\s*:?\s+(\d{2})\.(\d{2})\.(\d{4})/u', $this->text(), $m)) {
             $raw['birth_date'] = $m[3].'-'.$m[2].'-'.$m[1];
+        } else {
+            $raw['birth_date'] = $this->geburtsdatumMitRvnr();
         }
 
         return $this->validatedPerson(array_filter($raw, fn ($v) => $v !== null && $v !== ''));
@@ -268,16 +309,72 @@ class GehaltsabrechnungParser implements DocumentTemplateParser
     }
 
     /**
+     * Geburtsdatum in Tabellen-Layouts: die Beschriftung "Geburtsdatum"
+     * steht in der Kopfzeile, der Wert darunter - und KURZ ("29.01.98",
+     * DATEV gar "010193"). Ein zweistelliges Jahr wird NIE selbst ergaenzt:
+     * es zaehlt nur, wenn die Rentenversicherungsnummer derselben
+     * Abrechnung (Pruefziffer gueltig) GENAU dieses Datum traegt. Dann
+     * stehen zwei unabhaengige Angaben dafuer; das Jahrhundert folgt aus dem
+     * Alter (wer eine Abrechnung bekommt, ist mindestens 14).
+     */
+    private function geburtsdatumMitRvnr(): ?string
+    {
+        $rvnr = Kennung::rentenversicherungsnummernImText($this->text());
+        if (count($rvnr) !== 1) {
+            return null;
+        }
+        $ttmmjj = (string) Kennung::geburtsdatumAusRvnr($rvnr[0]);
+
+        // Der Wert muss AUSSERHALB der RVNR noch einmal stehen.
+        $ohneRvnr = str_replace($rvnr[0], ' ', strtoupper($this->text()));
+        $muster = '/(?<![\d.,])'.substr($ttmmjj, 0, 2).'\.?'.substr($ttmmjj, 2, 2).'\.?(?:19|20)?'.substr($ttmmjj, 4, 2).'(?![\d,])/';
+        if (! preg_match($muster, $ohneRvnr)) {
+            return null;
+        }
+        $jj = (int) substr($ttmmjj, 4, 2);
+        $jahr = 2000 + $jj > (int) date('Y') - 14 ? 1900 + $jj : 2000 + $jj;
+
+        return sprintf('%04d-%s-%s', $jahr, substr($ttmmjj, 2, 2), substr($ttmmjj, 0, 2));
+    }
+
+    /**
+     * Absenderzeile im Sichtfenster, durch Sternchen/Punkte getrennt:
+     * "Muster Protect GmbH & Co. KG*Musterstrasse 82 - 84*40215 Duesseldorf"
+     * (DATEV). Drei Teile, der letzte ist "PLZ Ort" - sonst nichts behaupten.
+     *
+     * @return array{name:string,anschrift:string}|null
+     */
+    private function absenderzeile(): ?array
+    {
+        foreach (array_slice($this->lines, 0, 30) as $line) {
+            foreach ($this->columns($line) as $zelle) {
+                $teile = array_map('trim', preg_split('/\s*[*·•|]\s*/u', $zelle) ?: []);
+                if (count($teile) !== 3 || ! preg_match('/^\d{5} \p{Lu}/u', $teile[2])
+                    || ! preg_match('/\d/', $teile[1]) || ! preg_match('/\p{L}{3}/u', $teile[0])) {
+                    continue;
+                }
+
+                return ['name' => $teile[0], 'anschrift' => $teile[1].', '.$teile[2]];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Rueckfallebene fuer Layouts ohne Absenderzeile: erste Kopfzeile mit
      * Rechtsform. Viele Traeger fuehren KEINE Rechtsform im Namen - deshalb
-     * ist das die Rueckfallebene und nicht mehr der Hauptweg.
+     * ist das die Rueckfallebene und nicht mehr der Hauptweg. Die Anschrift
+     * wird hier nicht gelesen (sie klebt im Foto gern an der Hausnummer).
+     *
+     * @return array{name:string,anschrift:string}|null
      */
-    private function employerByLegalForm(): ?string
+    private function employerByLegalForm(): ?array
     {
         foreach (array_slice($this->lines, 0, 20) as $line) {
             $col = $this->columns($line)[0] ?? '';
             if (preg_match('/^[A-ZÄÖÜ][\p{L}0-9 .,&\-]{2,60}\s(GmbH|AG|KG|GbR|mbH|e\.K\.|OHG|SE|UG)\b/u', trim($col), $m)) {
-                return trim($m[0]);
+                return ['name' => trim($m[0]), 'anschrift' => ''];
             }
         }
 

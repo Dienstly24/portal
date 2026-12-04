@@ -6,6 +6,9 @@ use App\Models\Document;
 use App\Models\SystemSetting;
 use App\Services\Ai\Contracts\DocumentAiProviderInterface;
 use App\Services\Ai\Contracts\DocumentTemplateParser;
+use App\Services\Ai\Universal\KorrekturWissen;
+use App\Services\Ai\Universal\UniversalDocumentRecognizer;
+use App\Services\Ai\Universal\UniverselleKlassifikation;
 use App\Services\Ai\TemplateParsers\CompositeDocumentTemplateParser;
 use App\Services\Ocr\LiestErsatzfassung;
 use App\Services\Ocr\PdfTextLayerExtractor;
@@ -54,8 +57,16 @@ class DocumentAnalyzer
         private readonly PdfTextLayerExtractor $pdfText,
         private readonly RelevantPageSelector $pageSelector,
         private readonly DocumentTemplateParser $templateParser,
+        ?UniversalDocumentRecognizer $universal = null,
     ) {
+        $this->universal = $universal ?? new UniversalDocumentRecognizer(korrekturen: new KorrekturWissen);
     }
+
+    /** Universelle Schicht (Phase 3): Klassifikation, Felder, Umschlag data.erkennung. */
+    private readonly UniversalDocumentRecognizer $universal;
+
+    /** Stammt der zuletzt gelesene Text aus der OCR (Foto/Scan) statt aus einer Textebene? */
+    private bool $textAusOcr = false;
 
     /**
      * Der zuletzt in analyze() kostenlos gelesene Text (Textebene oder OCR).
@@ -150,6 +161,29 @@ class DocumentAnalyzer
 
     public function analyze(Document $document, bool $forceAi = false, bool $fresh = false): ?array
     {
+        $this->textAusOcr = false;
+        $ergebnis = $this->analyzeIntern($document, $forceAi, $fresh);
+        if ($ergebnis === null) {
+            return null;
+        }
+
+        // JEDES Ergebnis (Vorlage, universell, KI, Duplikat) bekommt den
+        // gemeinsamen Umschlag data.erkennung: Typ, Sicherheit, Quelle,
+        // Seitenrollen, Feldstatus, Layout-Kennung, Hinweise, Vorschlaege.
+        // Ein Fehler hier darf die Analyse nie kosten.
+        try {
+            return $this->universal->umschlag($ergebnis, $this->gelesenerText, $this->textAusOcr);
+        } catch (\Throwable $e) {
+            Log::warning('Erkennungs-Umschlag fehlgeschlagen: '.$e->getMessage());
+            unset($ergebnis[UniversalDocumentRecognizer::SCHLUESSEL]);
+
+            return $ergebnis;
+        }
+    }
+
+    /** @return array<string,mixed>|null */
+    private function analyzeIntern(Document $document, bool $forceAi, bool $fresh): ?array
+    {
         $this->gelesenerText = '';
 
         // Duplikat-Wiederverwendung (identischer Inhalts-Hash -> duplicate_of):
@@ -242,6 +276,7 @@ class DocumentAnalyzer
             $freeText = $this->ocr->extract($binary, $mime);
             if ($freeText !== '') {
                 $this->gelesenerText = $freeText;
+                $this->textAusOcr = true;
             }
 
             // Bekanntes Formular auf dem OCR-Text (z.B. die als Bild-PDF
@@ -294,7 +329,12 @@ class DocumentAnalyzer
             $freeText = $this->pageSelector->reduce($freeText);
         }
 
-        $ocrResult = $freeText !== '' ? (new HeuristicDocumentClassifier)->classify($freeText) : null;
+        // Kein Vorlagen-Treffer: die UNIVERSELLE Erkennung entscheidet den
+        // Typ nach Punkten (mit Sicherheit erkannt/vermutet/unbekannt) und
+        // liest beschriftete Felder; die Stichwort-Heuristik liefert nur noch
+        // zu (E-Mail, FIN, Kennzeichen, Zaehlerstand).
+        $heuristik = $freeText !== '' ? (new HeuristicDocumentClassifier)->classify($freeText) : null;
+        $ocrResult = $freeText !== '' ? $this->universal->ohneVorlage($freeText, ! $fromTextLayer, $heuristik) : null;
 
         // Reicht das kostenlose Ergebnis, KI gar nicht erst bemuehen.
         if ($ocrResult !== null && $this->ocrResultSufficient($ocrResult, $freeText)) {
@@ -514,10 +554,18 @@ class DocumentAnalyzer
 
     private function ocrResultSufficient(array $result, string $text): bool
     {
+        $type = $result['type'] ?? 'sonstiges';
+        // Universell ERKANNT (klare Punkte + Abstand) und die Person
+        // beschriftet gelesen: das reicht auch bei langem Text - ausser bei
+        // Vertragsdokumenten, die ohne Vertragsdaten nichts nuetzen.
+        if (($result[UniversalDocumentRecognizer::SCHLUESSEL]['sicherheit'] ?? null) === UniverselleKlassifikation::ERKANNT
+            && ! in_array($type, self::CONTRACT_CORE_TYPES, true)
+            && ! empty($result['data']['person']['last_name'])) {
+            return true;
+        }
         if (mb_strlen($text) > max(200, (int) config('services.ocr.heuristic_max_chars', 2500))) {
             return false;
         }
-        $type = $result['type'] ?? 'sonstiges';
         if ($type === 'sonstiges') {
             return false;
         }

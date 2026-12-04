@@ -81,7 +81,7 @@ final class PersonenName
         ];
     }
 
-    private static function istPartikel(string $wort): bool
+    public static function istPartikel(string $wort): bool
     {
         $wort = mb_strtolower(trim($wort, " \t\n\r\0\x0B.,"));
 
