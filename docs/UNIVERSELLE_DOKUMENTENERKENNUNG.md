@@ -178,6 +178,23 @@ DB-Felder / welche Typen getestet / welche Tests / welche Grenzen".
   zwischen Dokumenten einer Person werden bei der Familien-Anlage fuer
   Geburtsdatum, Geschlecht und Staatsangehoerigkeit erfasst.
 
+### Geliefert in 3d
+
+- Arbeitgeber als eigene Einheit (`arbeitgeber`, je Betrieb ein Datensatz,
+  Abgleich Betriebsnummer bzw. Name ohne Rechtsform + PLZ) und
+  Beschaeftigungsverlauf je Kunde (`beschaeftigungen`: Eintritt, Austritt,
+  Status, Personalnummer, Steuerklasse, Stunden, Vertragsart, letzter
+  Abrechnungsmonat, Brutto); Wechsel beendet die alte Beschaeftigung ohne
+  erfundenes Austrittsdatum.
+- Entgeltabrechnung liefert SV-Nr., Steuer-ID, Personalnummer,
+  Steuerklasse, Eintritt und Stunden; KV-/SV-Nr./Steuer-ID streng getrennt.
+  Regressionsfall Abschnitt 7 als synthetischer Test (DATEV-Spaltenlage).
+- Kundenakte: Karte "Beschaeftigung / Arbeitgeber" (anzeigen, bearbeiten,
+  hinzufuegen); Pruefmaske mit den Gruppen "Steuer-ID" und "Beschaeftigung".
+- Grenzen: KI-Prompt liest diese Felder noch nicht (3g); Arbeitsvertrag
+  fuellt noch keinen Beschaeftigungsblock; Kinderfreibetrag/Konfession der
+  DATEV-Wertzeile bleiben leer (Spalten nicht sicher zuordenbar).
+
 ### Grenzen von 3a
 
 - Keine neue Oberflaeche: der Umschlag `data.erkennung` wird gespeichert,

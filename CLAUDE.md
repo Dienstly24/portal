@@ -5996,6 +5996,62 @@ Plan, Fahrplan 3a-3g und Messung: `docs/UNIVERSELLE_DOKUMENTENERKENNUNG.md`.
   Staatsangehoerigkeit.
 - Test: `KundenfelderHerkunftTest`.
 
+## Universelle Dokumentenerkennung, Phase 3d - Arbeitgeber und Beschaeftigung (06.12.2026, KI-148)
+
+- **Arbeitgeber ist eine EIGENE Einheit** (Migration
+  `2026_12_06_120000_arbeitgeber_und_beschaeftigungen`): Tabelle
+  `arbeitgeber` (Name, Rechtsform, Strasse, Hausnummer, PLZ, Ort, Land,
+  Betriebsnummer, Telefon, E-Mail) und `beschaeftigungen` je Kunde
+  (Eintritt, Austritt, Status aktiv/beendet/unbekannt, Personalnummer und
+  Brutto VERSCHLUESSELT, Steuerklasse, Wochen-/Monatsstunden, Vertragsart,
+  Taetigkeit, letzter Abrechnungsmonat JJJJ-MM, Dokument). Je Betrieb genau
+  EIN Datensatz: Abgleich ueber Betriebsnummer, sonst
+  `App\Support\Firmenname::schluessel()` (ohne Rechtsform, Umlaute/
+  Satzzeichen egal) - bei bekannter PLZ nur mit derselben PLZ (Filialen
+  gleichen Namens bleiben getrennt). Logik an EINER Stelle:
+  `App\Services\Kundendaten\BeschaeftigungService`.
+- **Verlauf statt Ueberschreiben**: dieselbe Abrechnung zweimal legt nichts
+  doppelt an; laufende Werte (Steuerklasse, Stunden, Brutto, Monat) folgen
+  der JUENGSTEN Abrechnung, eine aeltere ueberschreibt sie nie. Ein
+  ARBEITGEBERWECHSEL setzt die aeltere aktive Beschaeftigung auf "beendet"
+  - ein Austrittsdatum wird dabei NIE erfunden. Die Alt-Felder
+  `customers.employer_name/employer_address` spiegeln die aktuelle
+  Beschaeftigung, aber nur, wenn sie leer sind, derselbe Betrieb drinsteht
+  oder der alte Name als beendete Beschaeftigung im Verlauf steht - ein
+  fremder Eintrag wird nie still ersetzt; bei zwei aktiven (Nebenjob) wird
+  nichts gespiegelt.
+- **Entgeltabrechnung liefert jetzt** (`GehaltsabrechnungParser`,
+  `data.beschaeftigung`): SV-Nr. -> `gesundheit.pension_number`
+  (Rentenversicherungsnummer, nur wenn sie das Geburtsdatum der Abrechnung
+  traegt - gelesen oder aus der DATEV-Wertzeile), Steuer-ID ->
+  `person.tax_id` (nur mit gueltiger Pruefziffer, `validatedPerson`),
+  Personalnummer, Steuerklasse, Eintritt/Austritt, Stunden, Monat, Brutto
+  und den Arbeitgeber zerlegt. Die drei Nummern (KV, SV, Steuer-ID) stehen
+  STRENG getrennt; eine Abrechnung nennt keine KV-Nummer. DATEV-Tabelle:
+  Werte UNTER der Kopfzelle (`wertUnter`, Spalte in Zeichen +-3) fuer
+  Eintritt/Austritt/Std.; "17700" = 177,00 Std.; die Wertzeile
+  "Personal-Nr. Geburtsdatum StKl" wird der REIHE nach gelesen (Werte stehen
+  NICHT unter ihren Kopfzellen) und nur, wenn ihr Datum das Geburtsdatum
+  ist; Ki.Frbtr./Konfession bleiben leer (nicht sicher zuordenbar).
+  "Gesamt-Brutto"/"Netto-Verdienst" mit dem Betrag in der Folgezeile.
+- **Uebernahme**: neue Gruppen `tax_id` und `beschaeftigung` in
+  `applyExtractedToCustomer` (alle vier Zuordnungswege im
+  `SmartDocumentUploadController`), Herkunft der Steuer-ID ueber
+  `FeldHerkunft`. `mergeExtractions` nimmt die Beschaeftigung als BLOCK aus
+  der Abrechnung mit dem juengsten Monat (feldweise gemischt stuende der
+  Eintritt des einen Arbeitgebers am anderen). Pruefmaske: "Steuer-ID"
+  (verdeckt), "Beschaeftigung", "SV-Nr." statt "Renten-Nr.".
+- **Kundenakte**: Karte "Beschaeftigung / Arbeitgeber" in der Uebersicht
+  (`admin/partials/beschaeftigung`, Formular `beschaeftigung_formular`) mit
+  Verlauf, Dokument-Link, Bearbeiten und "Beschaeftigung hinzufuegen";
+  Routen `POST admin/customers/{id}/beschaeftigungen[/{beschaeftigung}]`
+  (`BeschaeftigungController`). Bewusst KEIN Loeschen - der Verlauf ist die
+  Historie. Eine Beschaeftigung eines fremden Kunden ergibt 404.
+- **Grenzen**: Der KI-Prompt liest Steuer-ID/SV-Nr./Beschaeftigung noch
+  nicht (3g); der Arbeitsvertrag fuellt noch keinen Beschaeftigungsblock;
+  Vertragsart (Vollzeit/Midijob ...) wird aus der Abrechnung nicht
+  abgeleitet. Test: `BeschaeftigungArbeitgeberTest`.
+
 ## Offene Themen / wartet auf den Betreiber
 
 - **SEC-1/SEC-2 Inbetriebnahme** (Code ist fertig und seit 03.09.2026

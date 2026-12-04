@@ -8,6 +8,8 @@ use App\Models\ContractVehicleDetail;
 use App\Models\MeterReading;
 use App\Services\Ai\KrankenkasseType;
 use App\Support\Anschrift;
+use App\Support\Firmenname;
+use App\Support\Kennung;
 use App\Support\PersonenName;
 
 /**
@@ -59,6 +61,10 @@ trait ValidatesExtractedFields
             'occupation' => $this->cleanString($in['occupation'] ?? null, 100),
             'employer_name' => $this->cleanString($in['employer_name'] ?? null, 150),
             'employer_address' => $this->cleanString($in['employer_address'] ?? null, 200),
+            // Steuer-ID (Phase 3d): nur mit gueltiger Pruefziffer (MOD 11,10).
+            // Sie ist NIE die Sozialversicherungs- oder die KV-Nummer - jede
+            // Nummer hat ihr eigenes Feld (Spec Abschnitt 7).
+            'tax_id' => $this->cleanTaxId($in['tax_id'] ?? null),
             // Geschlecht/Familienstand nur aus eindeutigen Quellen (z.B. das
             // strukturierte Kranken-Beitrittsformular) - Wertelisten wie in der
             // Kundenakte, Unbekanntes faellt heraus.
@@ -403,6 +409,74 @@ trait ValidatesExtractedFields
             'bic' => $this->cleanString($in['bic'] ?? null, 11),
             'account_holder' => $this->cleanString($in['account_holder'] ?? null, 120),
         ], fn ($v) => $v !== null && $v !== '');
+    }
+
+    private function cleanTaxId(mixed $value): ?string
+    {
+        if (! is_string($value) && ! is_int($value)) {
+            return null;
+        }
+        $digits = (string) preg_replace('/\s+/', '', (string) $value);
+
+        return Kennung::steuerId($digits) ? $digits : null;
+    }
+
+    /**
+     * Beschaeftigung aus einer Entgeltabrechnung/einem Arbeitsvertrag
+     * (Phase 3d): Eintritt/Austritt, Personalnummer, Steuerklasse, Stunden,
+     * Abrechnungsmonat, Brutto und der Arbeitgeber als eigener Block.
+     * Unplausibles faellt heraus - nie raten.
+     *
+     * @return array<string, mixed>
+     */
+    private function validatedBeschaeftigung(mixed $in): array
+    {
+        if (! is_array($in)) {
+            return [];
+        }
+        $ag = is_array($in['arbeitgeber'] ?? null) ? $in['arbeitgeber'] : [];
+        $agName = $this->cleanString($ag['name'] ?? null, 150);
+        $arbeitgeber = $agName === null ? [] : array_filter([
+            'name' => $agName,
+            'rechtsform' => Firmenname::rechtsform($agName),
+            'strasse' => $this->cleanString($ag['strasse'] ?? null, 120),
+            'hausnummer' => $this->cleanString($ag['hausnummer'] ?? null, 20),
+            'plz' => $this->cleanZip($ag['plz'] ?? null),
+            'ort' => $this->cleanString($ag['ort'] ?? null, 100),
+            'betriebsnummer' => is_string($ag['betriebsnummer'] ?? null) && preg_match('/^\d{8}$/', $ag['betriebsnummer']) ? $ag['betriebsnummer'] : null,
+        ], fn ($v) => $v !== null && $v !== '');
+
+        $stunden = function (mixed $v, float $max): ?float {
+            if (! is_numeric($v)) {
+                return null;
+            }
+            $f = round((float) $v, 2);
+
+            return $f > 0 && $f <= $max ? $f : null;
+        };
+        $monat = is_string($in['monat'] ?? null) && preg_match('/^(19|20)\d{2}-(0[1-9]|1[0-2])$/', $in['monat']) ? $in['monat'] : null;
+        $stkl = is_scalar($in['steuerklasse'] ?? null) && preg_match('/^[1-6]$/', (string) $in['steuerklasse']) ? (string) $in['steuerklasse'] : null;
+        $brutto = is_numeric($in['brutto'] ?? null) && (float) $in['brutto'] > 0 && (float) $in['brutto'] < 1000000 ? round((float) $in['brutto'], 2) : null;
+        $eintritt = $this->cleanDate($in['eintritt'] ?? null);
+        $austritt = $this->cleanDate($in['austritt'] ?? null);
+        if ($eintritt !== null && $austritt !== null && $austritt < $eintritt) {
+            $austritt = null;   // Widerspruch: lieber leer als falsch
+        }
+        $art = $in['vertragsart'] ?? null;
+
+        return array_filter([
+            'arbeitgeber' => $arbeitgeber,
+            'personalnummer' => is_scalar($in['personalnummer'] ?? null) && preg_match('/^[A-Z0-9\-\/]{1,20}$/i', (string) $in['personalnummer']) ? (string) $in['personalnummer'] : null,
+            'steuerklasse' => $stkl,
+            'eintritt' => $eintritt,
+            'austritt' => $austritt,
+            'monat' => $monat,
+            'monatsstunden' => $stunden($in['monatsstunden'] ?? null, 400),
+            'wochenstunden' => $stunden($in['wochenstunden'] ?? null, 80),
+            'vertragsart' => in_array($art, ['vollzeit', 'teilzeit', 'minijob', 'midijob', 'ausbildung', 'befristet'], true) ? $art : null,
+            'taetigkeit' => $this->cleanString($in['taetigkeit'] ?? null, 100),
+            'brutto' => $brutto,
+        ], fn ($v) => $v !== null && $v !== '' && $v !== []);
     }
 
     private function cleanString(mixed $value, int $max): ?string

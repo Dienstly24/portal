@@ -354,6 +354,12 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Route `POST admin/customers/{id}/feldherkunft`
 - Test `KundenfelderHerkunftTest` · Status **ACTIVE** (05.12.2026) · Issue KI-147
 
+### F-112 Arbeitgeber und Beschaeftigungsverlauf (Phase 3d)
+- S `App\Services\Kundendaten\BeschaeftigungService`, `DocumentIntakeService::applyExtractedToCustomer` (Gruppen `tax_id`, `beschaeftigung`), `mergeExtractions`; Parser `GehaltsabrechnungParser` (`data.beschaeftigung`, SV-Nr., Steuer-ID); M `Arbeitgeber`, `Beschaeftigung`; C `Admin\BeschaeftigungController`; Support `Firmenname`; V `admin/partials/beschaeftigung`, `beschaeftigung_formular`, `admin/documents_inbox`
+- Tabellen `arbeitgeber`, `beschaeftigungen`
+- Routen `POST admin/customers/{id}/beschaeftigungen`, `POST admin/customers/{id}/beschaeftigungen/{beschaeftigung}`
+- Test `BeschaeftigungArbeitgeberTest` · Status **ACTIVE** (06.12.2026) · Issue KI-148
+
 ## J. Entfernt / tot
 
 ### F-099 AI-Workflow-Engine

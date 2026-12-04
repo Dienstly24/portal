@@ -17,6 +17,7 @@ use App\Services\ContractHistoryService;
 use App\Services\ContractSwitchService;
 use App\Services\Energy\MeterReadingService;
 use App\Services\Family\FamilyRelationService;
+use App\Services\Kundendaten\BeschaeftigungService;
 use App\Services\Kundendaten\FeldHerkunft;
 use App\Services\Matching\CustomerMatchingService;
 use App\Services\Matching\MatchResult;
@@ -400,6 +401,21 @@ class DocumentIntakeService
         // Anschrift, die es nicht gibt. Ergaenzt wird nur aus Dokumenten mit
         // DERSELBEN Strasse (z.B. Ausweis ohne Nummer + Antrag mit Nummer).
         $merged['person'] = $this->anschriftAlsBlock($merged['person'], $personFirst);
+
+        // Beschaeftigung (Phase 3d) ist ein BLOCK je Dokument - feldweise
+        // gemischt stuende der Eintritt des einen Arbeitgebers am anderen.
+        // Es gilt die Abrechnung mit dem JUENGSTEN Monat.
+        $beschaeftigung = [];
+        foreach ($docs as $doc) {
+            $daten = $doc->getAttribute('ai_extracted');
+            $block = is_array($daten) && is_array($daten['beschaeftigung'] ?? null) ? $daten['beschaeftigung'] : [];
+            if ($block !== [] && ($beschaeftigung === [] || (string) ($block['monat'] ?? '') > (string) ($beschaeftigung['monat'] ?? ''))) {
+                $beschaeftigung = $block;
+            }
+        }
+        if ($beschaeftigung !== []) {
+            $merged['beschaeftigung'] = $beschaeftigung;
+        }
 
         // Kunden-Hinweise aus dem Dokumenttext (KI-122) aller Dokumente
         // zusammenfuehren - je Kunde der hoechste Score.
@@ -1391,6 +1407,7 @@ class DocumentIntakeService
         $bank = $data['bank'] ?? [];
 
         $updates = [];
+        $beschaeftigungDaten = null;
         // Phase 3c: ein ABWEICHENDER Dokumentwert wird nie still verworfen
         // und nie still ueberschrieben - er wird als Widerspruch am Feld
         // festgehalten (FeldHerkunft), die Akte bleibt unveraendert.
@@ -1477,6 +1494,15 @@ class DocumentIntakeService
                     $set('employer_address', $person['employer_address'] ?? null);
                 })(),
                 'gender' => $set('gender', $person['gender'] ?? null),
+                // Steuer-ID (Phase 3d) - eigenes Feld, nie mit SV- oder
+                // KV-Nummer vermischt; nur mit gueltiger Pruefziffer.
+                'tax_id' => $set('tax_id', $person['tax_id'] ?? null),
+                // Beschaeftigung + Arbeitgeber als eigene Einheit (Phase 3d)
+                // - laeuft nach dem Speichern der Akte (braucht ihre ID).
+                'beschaeftigung' => (function () use ($data, &$beschaeftigungDaten): void {
+                    $block = $data['beschaeftigung'] ?? null;
+                    $beschaeftigungDaten = is_array($block) && $block !== [] ? $block : null;
+                })(),
                 // Bewusst KEIN reines email2: die gelesene Adresse soll primaer
                 // die Haupt-Login-Adresse werden (Portal-Zugang), sonst email2.
                 'email2' => $applyEmail($person['email'] ?? null),
@@ -1547,7 +1573,7 @@ class DocumentIntakeService
         $this->feldherkunftErfassen($document, $customer, $data, $updates, $konflikte, $byUserId);
 
         if ($updates === [] && $userEmail === null) {
-            return [];
+            return $this->beschaeftigungUebernehmen($customer, $beschaeftigungDaten, $document, $byUserId) ? ['beschaeftigung'] : [];
         }
 
         $applied = [];
@@ -1559,6 +1585,9 @@ class DocumentIntakeService
         if ($updates !== []) {
             $customer->fill($updates)->save();
             $applied = array_merge($applied, array_keys($updates));
+        }
+        if ($this->beschaeftigungUebernehmen($customer, $beschaeftigungDaten, $document, $byUserId)) {
+            $applied[] = 'beschaeftigung';
         }
 
         ActivityLog::create([
@@ -1573,6 +1602,20 @@ class DocumentIntakeService
         ]);
 
         return $applied;
+    }
+
+    /**
+     * Phase 3d: Beschaeftigung + Arbeitgeber in den Verlauf der Akte.
+     *
+     * @param array<string, mixed>|null $daten
+     */
+    private function beschaeftigungUebernehmen(Customer $customer, ?array $daten, Document $document, ?int $byUserId): bool
+    {
+        if ($daten === null || ! $customer->exists) {
+            return false;
+        }
+
+        return app(BeschaeftigungService::class)->ausDokument($customer, $daten, $document, $byUserId) !== null;
     }
 
     /**
@@ -1597,7 +1640,7 @@ class DocumentIntakeService
             'gender' => 'person.gender', 'phone' => 'person.phone', 'mobile' => 'person.phone', 'address' => 'person.street',
             'health_insurance_company' => 'gesundheit.health_insurance_company', 'health_insurance_number' => 'gesundheit.health_insurance_number',
             'health_insurance_type' => 'gesundheit.health_insurance_type', 'health_insurance_status' => 'gesundheit.health_insurance_status',
-            'pension_insurance_number' => 'gesundheit.pension_number', 'iban' => 'bank.iban', 'account_holder' => 'bank.account_holder', 'bic' => 'bank.bic',
+            'pension_insurance_number' => 'gesundheit.pension_number', 'tax_id' => 'person.tax_id', 'iban' => 'bank.iban', 'account_holder' => 'bank.account_holder', 'bic' => 'bank.bic',
         ];
         $felderStatus = (array) ($data['erkennung']['felder'] ?? $data[FieldRecognition::KEY] ?? []);
         $sicher = function (string $feld) use ($quelleFeld, $felderStatus): bool {

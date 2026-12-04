@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 06.12.2026 - Universelle Dokumentenerkennung, Phase 3d (Arbeitgeber + Beschaeftigung)
+
+- Task: Fahrplan 3d (Master-Spezifikation Abschnitte 7, 8, 11).
+- Files: Migration `2026_12_06_120000_arbeitgeber_und_beschaeftigungen`; M `Arbeitgeber`, `Beschaeftigung` (neu), `Customer` (`beschaeftigungen`); S `Kundendaten\BeschaeftigungService` (neu), `DocumentIntakeService`; Parser `GehaltsabrechnungParser`; Concern `ValidatesExtractedFields` (`tax_id`, `validatedBeschaeftigung`); Support `Firmenname` (neu); C `Admin\BeschaeftigungController` (neu), `SmartDocumentUploadController` (apply_fields); V `admin/partials/beschaeftigung`, `beschaeftigung_formular` (neu), `admin/customer_show`, `admin/documents_inbox`; `routes/web.php`; Test `BeschaeftigungArbeitgeberTest`; Doku.
+- Components: Entgeltabrechnung, Datenuebernahme aus Dokumenten, Vorgangs-Zusammenfuehrung, Kundenakte (Uebersicht).
+- Database: Tabellen `arbeitgeber` (Index `schluessel`, `betriebsnummer`) und `beschaeftigungen` (FK customers cascade, arbeitgeber restrict, documents/users nullOnDelete; `personalnummer`/`brutto` verschluesselt).
+- API: neue Routen `admin.customer.beschaeftigung.store`, `admin.customer.beschaeftigung.update`; `apply_fields` akzeptiert `tax_id`, `beschaeftigung`; Analyse-Ergebnis der Abrechnung traegt `data.beschaeftigung`, `person.tax_id`, `gesundheit.pension_number`.
+- Side effects: die Uebernahme-Gruppe "Krankenkasse" uebertraegt bei Abrechnungen jetzt auch die SV-Nr. (nur in ein leeres Feld, sonst Widerspruch); `employer_name` wird bei einem belegten Arbeitgeberwechsel aktualisiert.
+- Tests: volle Suite SQLite + MySQL 8 lokal, phpstan/pint; Chromium Desktop + iPhone 13 (Pruefmaske, Kundenakte mit Verlauf, Bearbeiten).
+- Result: ACTIVE.
+
 ## 05.12.2026 - Universelle Dokumentenerkennung, Phase 3c (CRM-Felder mit Herkunft)
 
 - Task: Fahrplan 3c (Master-Spezifikation Abschnitte 6, 9, 11, 13).

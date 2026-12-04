@@ -1,6 +1,6 @@
 # Routen-Inventar (generiert)
 
-Generiert am 04.12.2026 aus `php artisan route:list --json` (570 Routen).
+Generiert am 04.12.2026 aus `php artisan route:list --json` (572 Routen).
 **Nicht von Hand pflegen** - neu erzeugen mit `scripts/wissensbasis-routen.php` (Aufruf siehe Dateikopf).
 Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintraegen gilt der ENGSTE (alle muessen passen).
 
@@ -87,6 +87,8 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | GET | `admin/customers/{id}` | admin.customer | auth role:staff |
 | PUT | `admin/customers/{id}` | admin.customer.update | auth role:staff |
 | DELETE | `admin/customers/{id}` | admin.customers.delete | auth role:staff role:admin |
+| POST | `admin/customers/{id}/beschaeftigungen` | admin.customer.beschaeftigung.store | auth role:staff throttle:60,1 |
+| POST | `admin/customers/{id}/beschaeftigungen/{beschaeftigung}` | admin.customer.beschaeftigung.update | auth role:staff throttle:60,1 |
 | POST | `admin/customers/{id}/betreuer` | admin.customers.betreuer | auth role:staff role:admin,manager |
 | POST | `admin/customers/{id}/daten-kopiert` | admin.customer.data_copied | auth role:staff throttle:60,1 |
 | POST | `admin/customers/{id}/documents` | admin.customer.document.store | auth role:staff |
