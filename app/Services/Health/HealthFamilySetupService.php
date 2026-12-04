@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\CustomerFamily;
 use App\Services\ContractHistoryService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Richtet nach der Mitarbeiter-Entscheidung den Krankenkassen-Fall ein
@@ -40,6 +41,18 @@ class HealthFamilySetupService
      * @return array{effective_date:string,contract_id:string,family_created:int,is_sonder:bool}
      */
     public function setup(Customer $customer, array $persons, array $options): array
+    {
+        // Vertrag, Verlauf und Familienmitglieder entstehen ganz oder gar
+        // nicht (innerhalb einer aeusseren Transaktion als Sicherungspunkt).
+        return DB::transaction(fn () => $this->einrichten($customer, $persons, $options));
+    }
+
+    /**
+     * @param list<array<string,mixed>> $persons
+     * @param array<string,mixed> $options
+     * @return array<string,mixed>
+     */
+    private function einrichten(Customer $customer, array $persons, array $options): array
     {
         $reason = $options['switch_reason'];
         if (! $this->calculator->isValidReason($reason)) {

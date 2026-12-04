@@ -20,7 +20,7 @@ use Symfony\Component\Process\Process;
  * kaputtes Bild), wird '' zurueckgegeben statt eine Exception zu werfen -
  * die OCR-Stufe darf den Upload/die restliche Analyse nie blockieren.
  */
-class TesseractTextExtractor implements TextExtractorInterface
+class TesseractTextExtractor implements LiestErsatzfassung, TextExtractorInterface
 {
     /** Harte Obergrenze fuer PDF-Seiten, die rasterisiert/OCR-gelesen werden. */
     private const MAX_PDF_PAGES = 20;
@@ -293,6 +293,84 @@ class TesseractTextExtractor implements TextExtractorInterface
         }
 
         return $sieger;
+    }
+
+    /**
+     * Ersatzlesung fuer Karten auf FARBIGEM Grund (Betreiber-Meldung
+     * 04.12.2026, CamScanner-Scans von Aufenthaltstitel und DAK-Karte): die
+     * normale Lesung lieferte "10 an ISSA" ohne Vornamen bzw. "Raghad Issa
+     * er" - kein Parser griff. Gelesen wird eine Schwarz-Weiss-Fassung, bei
+     * der ein Bildpunkt nur dann Schrift ist, wenn ALLE drei Farbkanaele
+     * dunkel sind (Maximum der Kanaele unter der Schwelle). Der gruene bzw.
+     * rosa Untergrund ist in mindestens einem Kanal hell und faellt weg, die
+     * schwarze Schrift bleibt. Gemessen an beiden Scans: Vorname, Nachname,
+     * Geburtsdatum, Dokument- und Versichertennummer vollstaendig.
+     */
+    public function ersatzfassung(string $binary, string $mime): string
+    {
+        if (! $this->isAvailable() || ! function_exists('imagecreatefromstring')) {
+            return '';
+        }
+        $dir = sys_get_temp_dir().'/dienstly_ocr_'.bin2hex(random_bytes(8));
+        if (! @mkdir($dir, 0700, true) && ! is_dir($dir)) {
+            return '';
+        }
+        try {
+            $images = $mime === 'application/pdf'
+                ? $this->rasterizePdf($binary, $dir)
+                : $this->writeSingleImage($binary, $mime, $dir);
+            $deadline = microtime(true) + max(5, (int) config('services.ocr.max_seconds', 60));
+            $pages = [];
+            foreach (array_slice($images, 0, 3) as $image) {
+                if (microtime(true) >= $deadline) {
+                    break;
+                }
+                $sw = $this->kanalSchwarzweiss($image, (int) config('services.ocr.ersatz_schwelle', 110));
+                $pages[] = $sw !== null ? trim($this->ocrImage($sw, '6')) : '';
+            }
+
+            return trim(implode("\f", $pages), " \t\n\r\0\x0B\f");
+        } catch (\Throwable $e) {
+            Log::warning('OCR-Ersatzlesung fehlgeschlagen: '.$e->getMessage());
+            return '';
+        } finally {
+            $this->cleanup($dir);
+        }
+    }
+
+    /** Schwarz-Weiss nach dem hellsten Farbkanal; null bei Fehler. */
+    private function kanalSchwarzweiss(string $path, int $schwelle): ?string
+    {
+        $bild = @imagecreatefromstring((string) file_get_contents($path));
+        if ($bild === false) {
+            return null;
+        }
+        $b = imagesx($bild);
+        $h = imagesy($bild);
+        $ziel = imagecreate($b, $h);
+        imagecolorallocate($ziel, 255, 255, 255);
+        $schwarz = imagecolorallocate($ziel, 0, 0, 0);
+        $echtfarbe = imageistruecolor($bild);
+        for ($y = 0; $y < $h; $y++) {
+            for ($x = 0; $x < $b; $x++) {
+                $c = imagecolorat($bild, $x, $y);
+                if (! $echtfarbe) {
+                    $f = imagecolorsforindex($bild, $c);
+                    $max = max($f['red'], $f['green'], $f['blue']);
+                } else {
+                    $max = max(($c >> 16) & 255, ($c >> 8) & 255, $c & 255);
+                }
+                if ($max < $schwelle) {
+                    imagesetpixel($ziel, $x, $y, $schwarz);
+                }
+            }
+        }
+        $datei = dirname($path).'/'.pathinfo($path, PATHINFO_FILENAME).'-kanal.png';
+        $ok = imagepng($ziel, $datei);
+        imagedestroy($bild);
+        imagedestroy($ziel);
+
+        return $ok ? $datei : null;
     }
 
     /** Graustufen-Fassung neben dem Bild; null, wenn GD fehlt oder etwas ausfaellt. */

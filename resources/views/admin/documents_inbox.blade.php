@@ -352,7 +352,8 @@
                 <span>🏥 Krankenkassen-Fall einrichten (Familie + Wechsel)</span>
             </label>
             <div id="family-body" style="display:none;margin-top:10px;">
-                <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:6px;">Wer ist <strong>hauptversichert</strong>? (meist der Vater – bitte pruefen)</div>
+                <div style="font-size:12.5px;color:var(--ink-soft);margin-bottom:6px;">Wer ist <strong>hauptversichert</strong>? Vorgeschlagen wird nur, wer eine eigene Beschäftigung oder Mitgliedschaft belegt (Arbeitsvertrag, Gehaltsabrechnung, Mitgliedsbescheinigung) – bitte prüfen.</div>
+                <div id="family-warnungen" class="dialog-meldung dialog-meldung-warn" style="display:none;margin-bottom:8px;font-size:12.5px;"></div>
                 <div id="family-persons" style="display:grid;gap:6px;margin-bottom:10px;"></div>
 
                 <div style="font-weight:700;font-size:13px;margin-bottom:6px;">Wechsel-Fall</div>
@@ -675,35 +676,95 @@ window.docReview = (function() {
         el('family-enabled').checked = !!batch.has_health_cards;
         el('family-body').style.display = el('family-enabled').checked ? '' : 'none';
 
+        var vorschlag = batch.family_vorschlag || {};
+        var bestand = batch.family_bestand || {};
+        var hauptVorschlag = (batch.haupt_suggest === null || batch.haupt_suggest === undefined) ? null : batch.haupt_suggest;
+        var warnBox = el('family-warnungen');
+        warnBox.innerHTML = '';
+        (vorschlag.warnungen || []).forEach(function(w) {
+            var d = document.createElement('div'); d.textContent = '⚠️ ' + w; warnBox.appendChild(d);
+        });
+        warnBox.style.display = (vorschlag.warnungen || []).length ? '' : 'none';
+
+        familyPersons = persons;
         var wrap = el('family-persons');
         wrap.innerHTML = '';
         persons.forEach(function(p, i) {
             var row = document.createElement('div');
-            row.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);font-size:13px;';
+            row.style.cssText = 'display:grid;gap:4px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);font-size:13px;';
+            var kopf = document.createElement('div');
+            kopf.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;';
             var radio = document.createElement('input');
             radio.type = 'radio'; radio.name = 'family-haupt'; radio.value = i;
-            radio.checked = (i === (batch.haupt_suggest || 0));
-            radio.addEventListener('change', function() { updateMemberSelects(); });
+            radio.setAttribute('aria-label', 'Hauptversichert');
+            radio.checked = (hauptVorschlag !== null && i === hauptVorschlag);
+            radio.addEventListener('change', function() {
+                // Die Akte entsteht fuer die HAUPTPERSON - ihr Name steht
+                // dann auch im Namensfeld (sonst bliebe die Vorbelegung aus
+                // einem anderen Dokument stehen, z.B. dem Ausweis des Kindes).
+                fillNameBlock(p.first_name, p.last_name);
+                updateMemberSelects();
+            });
             var name = document.createElement('strong');
             name.textContent = [(p.first_name || ''), (p.last_name || '')].join(' ').trim() || ('Person ' + (i + 1));
             var meta = document.createElement('span');
             meta.style.cssText = 'color:var(--ink-soft);font-size:12px;';
-            meta.textContent = [p.birth_date, p.gender === 'male' ? '♂' : (p.gender === 'female' ? '♀' : null)].filter(Boolean).join(' · ');
+            var geb = p.birth_date ? p.birth_date.split('-').reverse().join('.') : null;
+            meta.textContent = [geb, (p.alter !== undefined && p.alter !== null) ? (p.alter + ' J.') : null,
+                p.gender === 'male' ? '♂' : (p.gender === 'female' ? '♀' : null)].filter(Boolean).join(' · ');
             var status = document.createElement('select');
             status.className = 'family-status'; status.dataset.index = i;
+            status.setAttribute('aria-label', 'Versicherungsstatus');
             status.style.cssText = 'margin-inline-start:auto;padding:6px 9px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;';
             [['familienversichert', 'Familienversichert'], ['mitglied', 'Eigenes Mitglied'], ['skip', 'Nicht anlegen']].forEach(function(opt) {
                 var o = document.createElement('option'); o.value = opt[0]; o.textContent = opt[1]; status.appendChild(o);
             });
+            if ((vorschlag.status || {})[i]) status.value = vorschlag.status[i];
             var rel = document.createElement('select');
             rel.className = 'family-relation'; rel.dataset.index = i;
+            rel.setAttribute('aria-label', 'Beziehung zur hauptversicherten Person');
             rel.style.cssText = 'padding:6px 9px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;';
-            ['Ehepartner', 'Kind', 'Sonstig'].forEach(function(r) {
+            ['Ehepartner', 'Lebenspartner', 'Kind', 'Stiefkind', 'Enkel', 'Sonstig'].forEach(function(r) {
                 var o = document.createElement('option'); o.value = r; o.textContent = r; rel.appendChild(o);
             });
-            // Heuristik nur fuer die VORAUSWAHL der Beziehung (Mitarbeiter prueft).
-            if (p.birth_date && (new Date().getFullYear() - parseInt(p.birth_date.substring(0, 4), 10)) < 18) rel.value = 'Kind';
-            row.appendChild(radio); row.appendChild(name); row.appendChild(meta); row.appendChild(status); row.appendChild(rel);
+            rel.value = (vorschlag.beziehung || {})[i] || (p.ist_kind ? 'Kind' : 'Sonstig');
+            // Solange der Mitarbeiter die Beziehung nicht selbst geaendert
+            // hat, folgt sie der Wahl der Hauptperson (updateMemberSelects).
+            rel.dataset.auto = '1';
+            rel.addEventListener('change', function() { rel.dataset.auto = '0'; });
+            kopf.appendChild(radio); kopf.appendChild(name); kopf.appendChild(meta);
+            if (p.beleg) {
+                var b = document.createElement('span');
+                b.className = 'etikett etikett-gruen'; b.style.cssText = 'font-size:11.5px;';
+                b.textContent = '💼 ' + p.beleg;
+                kopf.appendChild(b);
+            }
+            kopf.appendChild(status); kopf.appendChild(rel);
+            row.appendChild(kopf);
+
+            var details = [
+                p.health_insurance_number ? ('Vers.-Nr. ' + p.health_insurance_number) : 'Vers.-Nr. nicht gelesen',
+                p.company ? ('Kasse: ' + p.company) : null,
+                p.anschrift ? ('Anschrift: ' + p.anschrift) : null,
+                (p.quellen || []).length ? ('Quelle: ' + p.quellen.join(', ')) : null,
+            ].filter(Boolean);
+            var info = document.createElement('div');
+            info.style.cssText = 'color:var(--ink-soft);font-size:12px;';
+            info.textContent = details.join(' · ');
+            row.appendChild(info);
+            (p.hinweise || []).forEach(function(h) {
+                var d = document.createElement('div');
+                d.style.cssText = 'color:var(--status-danger);font-size:12px;';
+                d.textContent = '⚠️ ' + h;
+                row.appendChild(d);
+            });
+            (bestand[i] || []).forEach(function(t) {
+                var d = document.createElement('div');
+                d.style.cssText = 'color:var(--status-warning);font-size:12px;';
+                d.textContent = '👥 Möglicherweise schon im Bestand: ' + t.name + (t.nummer ? ' (' + t.nummer + ')' : '')
+                    + ' – ' + t.punkte + ' Punkte (' + (t.gruende || []).join(', ') + ')';
+                row.appendChild(d);
+            });
             wrap.appendChild(row);
         });
 
@@ -717,9 +778,22 @@ window.docReview = (function() {
         updateEffectivePreview();
     }
 
-    // Haupt-Person braucht weder Status- noch Beziehungs-Auswahl.
+    // Haupt-Person braucht weder Status- noch Beziehungs-Auswahl. Die
+    // Beziehung der uebrigen folgt der Wahl (nur, solange nicht von Hand
+    // geaendert): einziger weiterer Erwachsener = Ehepartner (nie bei
+    // bekannt gleichem Geschlecht), Kinder = Kind.
+    var familyPersons = [];
     function updateMemberSelects() {
         var haupt = getHauptIndex();
+        var erwachsene = familyPersons.filter(function(p) { return !p.ist_kind; }).length;
+        document.querySelectorAll('.family-relation').forEach(function(sel) {
+            var i = parseInt(sel.dataset.index, 10);
+            var p = familyPersons[i] || {};
+            if (sel.dataset.auto !== '1' || haupt === null || i === haupt) return;
+            var h = familyPersons[haupt] || {};
+            var gleich = p.gender && h.gender && p.gender === h.gender;
+            sel.value = p.ist_kind ? 'Kind' : ((erwachsene === 2 && !gleich) ? 'Ehepartner' : 'Sonstig');
+        });
         document.querySelectorAll('.family-status, .family-relation').forEach(function(sel) {
             sel.style.visibility = parseInt(sel.dataset.index, 10) === haupt ? 'hidden' : 'visible';
         });
@@ -727,7 +801,7 @@ window.docReview = (function() {
 
     function getHauptIndex() {
         var checked = document.querySelector('input[name="family-haupt"]:checked');
-        return checked ? parseInt(checked.value, 10) : 0;
+        return checked ? parseInt(checked.value, 10) : null;
     }
 
     // Stichtag-VORSCHAU (der Server rechnet verbindlich mit derselben Regel).
@@ -1237,6 +1311,7 @@ window.docReview = (function() {
                 var newInsurer = el('family-new-insurer').value.trim();
                 if (!newInsurer) { showError('Bitte die neue Krankenkasse angeben.'); return; }
                 var haupt = getHauptIndex();
+                if (haupt === null) { showError('Bitte die hauptversicherte Person auswählen.'); return; }
                 var members = [];
                 document.querySelectorAll('.family-status').forEach(function(sel) {
                     var idx = parseInt(sel.dataset.index, 10);

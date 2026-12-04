@@ -4,6 +4,8 @@ namespace App\Services\Ai\TemplateParsers;
 
 use App\Services\Ai\Concerns\ValidatesExtractedFields;
 use App\Services\Ai\Contracts\DocumentTemplateParser;
+use App\Support\KassenIk;
+use App\Support\Krankenversichertennummer;
 
 /**
  * Parser fuer die elektronische Gesundheitskarte - BEIDE Seiten und,
@@ -143,15 +145,28 @@ class GesundheitskarteParser implements DocumentTemplateParser
         $text = implode("\n", $lines);
 
         // Versichertennummer: 1 Buchstabe + 9 Ziffern. Die Institutionsnummer
-        // der Kasse (nur Ziffern) faellt durch dieses Muster.
-        if (! preg_match('/\b([A-Z]\d{9})\b/', $text, $m)) {
+        // der Kasse (nur Ziffern) faellt durch dieses Muster. Zuerst eine
+        // Nummer mit gueltiger PRUEFZIFFER, dann eine von der OCR verlesene,
+        // die erst nach dem Zuruecksetzen EINES Zeichens die Pruefziffer
+        // erfuellt ("FJ93262d63" -> "F193262063"); erst danach - wie bisher -
+        // eine Nummer im richtigen Format ohne bestaetigte Pruefziffer.
+        $nummer = Krankenversichertennummer::alleImText($text)[0] ?? null;
+        if ($nummer === null && preg_match('/\b([A-Z]\d{9})\b/', $text, $m)) {
+            $nummer = $m[1];
+        }
+        if ($nummer === null) {
             return null;
         }
-        $health = ['health_insurance_number' => $m[1], 'health_insurance_type' => 'gesetzlich'];
+        $health = ['health_insurance_number' => $nummer, 'health_insurance_type' => 'gesetzlich'];
 
-        // Kassenname: hinter der Traeger-Kennnummer ("104491707 - novitas bkk")
-        // oder als eigene Zeile unter dem Namen (Vorderseite).
-        if (preg_match('/\d{7,10}\s*[-–]\s*([\p{L}][\p{L} .+&\-]{1,60})/u', $text, $k)) {
+        // Kassenname: zuerst ueber das Institutionskennzeichen (die einzige
+        // Angabe, die die Kasse eindeutig belegt - Logo und Werbespruch
+        // kommen als Grafik bzw. verlesen an), sonst hinter der Traeger-
+        // Kennnummer ("104491707 - novitas bkk") oder als eigene Zeile unter
+        // dem Namen (Vorderseite).
+        if (($kasse = KassenIk::name(KassenIk::imText($text))) !== null) {
+            $health['health_insurance_company'] = $kasse;
+        } elseif (preg_match('/\d{7,10}\s*[-–]\s*([\p{L}][\p{L} .+&\-]{1,60})/u', $text, $k)) {
             $health['health_insurance_company'] = trim($k[1]);
         } elseif (preg_match('/^\s*((?!Deine\b)[\p{L}][\p{L} .+&\-]{1,40}\b(?:BKK|AOK|IKK|KKH)\b[\p{L} .+&\-]{0,20})\s*$/imu', $text, $k)) {
             // "Deine Krankenkasse" ist der Werbespruch der Karte, kein Kassenname.
@@ -176,17 +191,28 @@ class GesundheitskarteParser implements DocumentTemplateParser
             $raw['first_name'] = $this->tidyName($first);
         }
         // Vorderseite: "Vorname Nachname" in EINER Zeile ueber dem Kassennamen.
+        // WELCHE Zeile der Name ist, entscheidet die LAGE: er steht unmittelbar
+        // ueber Kassenname und Versichertennummer. Frueher gewann die ERSTE
+        // passende Zeile - auf der DAK-Karte ist das der Werbespruch "Ein
+        // Leben lang", den die OCR als "Em Loben Cang" liest (Betreiber-
+        // Meldung 04.12.2026: die Mutter stand als "Em Loben Cang" im
+        // Familienvorschlag). Jetzt zaehlt die LETZTE Namenszeile VOR der
+        // Nummer, und ein (verlesener) Werbespruch ist nie ein Name.
         if (($raw['last_name'] ?? null) === null && ($raw['first_name'] ?? null) === null) {
+            $gewaehlt = null;
             foreach ($lines as $line) {
-                $line = trim($line);
-                if (! preg_match('/^\p{Lu}[\p{L}\-\']+(?:\s+\p{Lu}[\p{L}\-\']+)+$/u', $line)
-                    || preg_match('/\b(BKK|AOK|IKK|KKH|Krankenkasse|Kasse|Service|Gesundheitskarte|Bundesamt|Sicherheit|Informationstechnik)\b/iu', $line)) {
-                    continue;
+                if ($this->enthaeltNummer($line, $nummer)) {
+                    break;
                 }
-                $parts = preg_split('/\s+/', $line) ?: [];
+                $kandidat = $this->namenszeile($line);
+                if ($kandidat !== null) {
+                    $gewaehlt = $kandidat;
+                }
+            }
+            if ($gewaehlt !== null) {
+                $parts = preg_split('/\s+/', $gewaehlt) ?: [];
                 $raw['last_name'] = array_pop($parts);
                 $raw['first_name'] = implode(' ', $parts) ?: null;
-                break;
             }
         }
 
@@ -271,6 +297,15 @@ class GesundheitskarteParser implements DocumentTemplateParser
      */
     private function namensteil(string $value): ?string
     {
+        // Eine 0 bzw. 1 MITTEN in einem Buchstabenwort ist ein verlesenes
+        // o bzw. l ("Sharko0" -> "Sharkoo") - ein Name enthaelt keine
+        // Ziffer. Ein Datum dahinter ist durch ein Leerzeichen getrennt und
+        // bleibt unberuehrt.
+        $value = (string) preg_replace_callback(
+            '/(?<=\p{L})[01]+(?=\p{L}|\s|$)/u',
+            fn ($m) => strtr($m[0], ['0' => 'o', '1' => 'l']),
+            $value
+        );
         $teil = trim((string) preg_replace('/\s*\d.*$/u', '', trim($value)));
 
         return $teil !== '' && $this->looksLikeNamePart($teil) ? $teil : null;
@@ -290,6 +325,64 @@ class GesundheitskarteParser implements DocumentTemplateParser
             || mb_stripos($text, 'GESUNDHEITSKARTE') !== false
             || preg_match('/KRANKENVERS\p{L}{0,10}KARTE/iu', $text)
             || (preg_match('/des\s+Tr(?:[äa]|ae)gers/iu', $text) && preg_match('/Geburtsdatum/iu', $text));
+    }
+
+    /** Werbesprueche der Karten - nie ein Name, auch nicht verlesen. */
+    private const WERBESPRUECHE = ['ein leben lang', 'deine krankenkasse', 'die gesundheitskasse'];
+
+    /**
+     * Eine Zeile als Vorderseiten-Name ("Vorname Nachname"); null, wenn sie
+     * keiner ist. OCR-Rauschen am ZEILENENDE ("Raghad Issa er", "Raghad
+     * Issa |") wird abgeschnitten: ein Name endet nie auf ein klein
+     * geschriebenes Kurzwort oder ein Sonderzeichen.
+     */
+    private function namenszeile(string $line): ?string
+    {
+        $woerter = preg_split('/\s+/u', trim($line)) ?: [];
+        while ($woerter !== [] && ! preg_match('/^\p{Lu}[\p{L}\-\']{1,}$/u', (string) end($woerter))) {
+            array_pop($woerter);
+        }
+        $zeile = implode(' ', $woerter);
+        if (! preg_match('/^\p{Lu}[\p{L}\-\']+(?:\s+\p{Lu}[\p{L}\-\']+)+$/u', $zeile)
+            || preg_match('/\b(BKK|AOK|IKK|KKH|DAK|Krankenkasse|Kasse|Service|Gesundheitskarte|Gesundheit|Versicherung|Versichertennummer|Bundesamt|Sicherheit|Informationstechnik|Aufenthaltstitel|Residence|Permit)\b/iu', $zeile)
+            || $this->istWerbespruch($zeile)) {
+            return null;
+        }
+
+        return $zeile;
+    }
+
+    /**
+     * Werbespruch, auch verlesen: "Em Loben Cang", "Ein Lsben lang" und
+     * "EIn Leben Cang" sind alle "Ein Leben lang". Verglichen wird ohne
+     * Leerzeichen; bis zu einem Drittel abweichender Buchstaben zaehlt noch
+     * als derselbe Spruch.
+     */
+    private function istWerbespruch(string $zeile): bool
+    {
+        $z = (string) preg_replace('/[^a-z]/', '', mb_strtolower($zeile));
+        foreach (self::WERBESPRUECHE as $spruch) {
+            $s = str_replace(' ', '', $spruch);
+            if (levenshtein($z, $s) <= intdiv(strlen($s), 3)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Ob die Zeile die Versichertennummer (auch verlesen) oder das IK traegt. */
+    private function enthaeltNummer(string $line, string $nummer): bool
+    {
+        if (preg_match('/(?<!\d)\d{9}(?!\d)/', $line)) {
+            return true;
+        }
+        $kompakt = (string) preg_replace('/\s+/', '', $line);
+        if (str_contains($kompakt, $nummer)) {
+            return true;
+        }
+
+        return in_array($nummer, Krankenversichertennummer::alleImText($line), true);
     }
 
     private function looksLikeNamePart(string $value): bool

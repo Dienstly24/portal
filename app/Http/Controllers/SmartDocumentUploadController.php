@@ -30,6 +30,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -714,9 +715,21 @@ class SmartDocumentUploadController extends Controller
             if ($haupt === null) {
                 return response()->json(['message' => 'Hauptversicherte Person nicht gefunden - bitte neu auswaehlen.'], 422);
             }
-            foreach (['first_name', 'last_name', 'birth_date'] as $field) {
-                if (filled($haupt[$field] ?? null)) {
-                    $merged['person'][$field] = $haupt[$field];
+            // Die Kundenakte bekommt NUR die Angaben der Hauptperson. Die
+            // zusammengefuehrte Extraktion mischt alle Personen des Vorgangs
+            // (Ausweis des Kindes, Karte der Mutter) - Geburtsort,
+            // Ausweisnummer oder Versichertennummer einer ANDEREN Person
+            // duerfen nie in die Akte des Hauptversicherten wandern.
+            $kontakt = array_intersect_key($merged['person'] ?? [], array_flip(['email', 'email2', 'phone', 'mobile']));
+            $merged['person'] = $kontakt + array_filter(
+                array_intersect_key($haupt, array_flip(['first_name', 'last_name', 'birth_date', 'gender',
+                    'street', 'house_number', 'zip', 'city', 'nationality'])),
+                fn ($v) => filled($v)
+            );
+            if (isset($merged['gesundheit']) && is_array($merged['gesundheit'])) {
+                unset($merged['gesundheit']['health_insurance_number']);
+                if (filled($haupt['health_insurance_number'] ?? null)) {
+                    $merged['gesundheit']['health_insurance_number'] = $haupt['health_insurance_number'];
                 }
             }
         }
@@ -724,7 +737,16 @@ class SmartDocumentUploadController extends Controller
         // Manuell eingetragener Name hat Vorrang (Familien-Hauptperson wurde
         // oben ggf. schon gesetzt; hier ueberschreibt nur eine explizite
         // Eingabe des Mitarbeiters).
-        $merged = $this->applyManualName($request, $merged);
+        // Familien-Fall: ein Name, der zu einer ANDEREN erkannten Person
+        // gehoert, ist die alte Vorbelegung des Formulars (z.B. aus dem
+        // Ausweis des Kindes) - die Akte entsteht fuer die Hauptperson.
+        $manuell = mb_strtolower(trim($request->input('first_name', '').' '.$request->input('last_name', '')));
+        $fremderName = $familyInput !== null && $manuell !== '' && collect($familyPersons)
+            ->reject(fn ($p, $i) => $i === (int) $familyInput['haupt_index'])
+            ->contains(fn ($p) => mb_strtolower(trim(($p['first_name'] ?? '').' '.($p['last_name'] ?? ''))) === $manuell);
+        if (! $fremderName) {
+            $merged = $this->applyManualName($request, $merged);
+        }
 
         $person = $merged['person'] ?? [];
         $name = trim(($person['first_name'] ?? '').' '.($person['last_name'] ?? ''));
@@ -737,16 +759,49 @@ class SmartDocumentUploadController extends Controller
             unset($criteria['email']);
         }
 
+        // ALLES ODER NICHTS (Betreiber-Vorgabe 04.12.2026): Kunde, Zuordnung,
+        // Felder, Vertraege und Familie entstehen in EINER Transaktion. Die
+        // Dateien verschiebt assignToCustomer auf der Platte - das macht keine
+        // Datenbank rueckgaengig; deshalb merkt sich der Lauf jede
+        // Verschiebung und legt die Dateien bei einem Fehler zurueck.
+        /** @var array<string, array{0: string, 1: string, 2: string}> $verschoben */
+        $verschoben = [];
         try {
-            $customer = app(CustomerAutoCreationService::class)->createFromUnmatched($criteria, 'manual', auth()->id());
+            return DB::transaction(function () use ($request, $criteria, $documents, $merged, $familyInput, $familyPersons, $name, &$verschoben) {
+                return $this->kundeAusDokumentenAnlegen($request, $criteria, $documents, $merged, $familyInput, $familyPersons, $name, $verschoben);
+            });
         } catch (DuplicateCustomerException $e) {
+            $this->verschiebungenZuruecklegen($verschoben);
+
             return $this->duplicateResponse($e);
+        } catch (\Throwable $e) {
+            $this->verschiebungenZuruecklegen($verschoben);
+            throw $e;
         }
+    }
+
+    /**
+     * Innerer, transaktionsgebundener Teil von createCustomerFromDocuments.
+     *
+     * @param Collection<int,Document> $documents
+     * @param array<string,mixed> $merged
+     * @param array<string,mixed>|null $familyInput
+     * @param list<array<string,mixed>> $familyPersons
+     * @param array<string, array{0: string, 1: string, 2: string}> $verschoben Dokument-ID => [alter Pfad, neuer Pfad, Platte]
+     * @param-out array<string, array{0: string, 1: string, 2: string}> $verschoben
+     */
+    private function kundeAusDokumentenAnlegen(Request $request, array $criteria, Collection $documents, array $merged, ?array $familyInput, array $familyPersons, string $name, array &$verschoben): JsonResponse
+    {
+        $customer = app(CustomerAutoCreationService::class)->createFromUnmatched($criteria, 'manual', auth()->id());
 
         $this->applyWerber($request, $customer);
 
         foreach ($documents as $document) {
+            $vorher = (string) $document->file_path;
             $this->intake->assignToCustomer($document, $customer, auth()->id());
+            if ((string) $document->file_path !== $vorher) {
+                $verschoben[(string) $document->id] = [$vorher, (string) $document->file_path, (string) ($document->disk ?? '')];
+            }
         }
         if ($request->filled('visibility')) {
             Document::whereIn('id', $documents->pluck('id'))->update(['visibility' => $request->visibility, 'updated_by' => auth()->id()]);
@@ -798,6 +853,26 @@ class SmartDocumentUploadController extends Controller
             'documents' => $documents->count(),
             'health' => $health,
         ]);
+    }
+
+    /**
+     * Nach einem Fehler: verschobene Dokumentdateien an ihren alten Ort
+     * zuruecklegen (die Datenbank zeigt nach dem Rollback wieder dorthin).
+     *
+     * @param array<string, array{0: string, 1: string, 2: string}> $verschoben
+     */
+    private function verschiebungenZuruecklegen(array $verschoben): void
+    {
+        foreach ($verschoben as [$alt, $neu, $disk]) {
+            try {
+                $platte = Storage::disk($disk !== '' ? $disk : 'local');
+                if ($platte->exists($neu) && ! $platte->exists($alt)) {
+                    $platte->move($neu, $alt);
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Dokumentdatei nach Abbruch nicht zurueckgelegt: '.$e->getMessage());
+            }
+        }
     }
 
     /**
@@ -1051,6 +1126,7 @@ class SmartDocumentUploadController extends Controller
         // Familien-Erkennung: >= 2 Personen im Vorgang -> die UI bietet den
         // Krankenkassen-Fall an (Haupt-Frage, Wechsel, Stichtag).
         $persons = $familyService->detectPersons($group);
+        $vorschlag = count($persons) >= 2 ? $familyService->vorschlag($persons) : null;
 
         return [
             'ids' => $group->pluck('id')->values()->all(),
@@ -1060,7 +1136,15 @@ class SmartDocumentUploadController extends Controller
             'ready' => $group->every(fn ($d) => ! $d->aiInProgress()),
             'has_name' => trim(($person['first_name'] ?? '').' '.($person['last_name'] ?? '')) !== '',
             'persons' => $persons,
-            'haupt_suggest' => count($persons) >= 2 ? $familyService->suggestHauptIndex($persons) : 0,
+            // Hauptversicherte Person nur mit BELEG (Arbeitsvertrag,
+            // Gehaltsabrechnung, Mitgliedsbescheinigung) - sonst null und
+            // der Mitarbeiter waehlt. Beziehung und Status sind getrennte
+            // Vorschlaege, Warnungen und moegliche Dubletten im Bestand
+            // stehen in der Pruefmaske.
+            'haupt_suggest' => $vorschlag['haupt_index'] ?? (count($persons) === 1 ? 0 : null),
+            'family_vorschlag' => $vorschlag,
+            'family_bestand' => count($persons) >= 2 && auth()->user() !== null
+                ? (object) $familyService->bestandPruefen($persons, auth()->user()) : (object) [],
             'has_health_cards' => $group->contains(fn ($d) => $d->ai_type === 'gesundheitskarte'),
             // Ist ein Zaehlerfoto im Vorgang, kann das Review-Modal den
             // abgelesenen Stand anzeigen (sonst blieb der Hinweisblock im

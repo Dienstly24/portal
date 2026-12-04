@@ -31,6 +31,11 @@ Stand 23.09.2026 nach der ersten Reparaturrunde (Branch `claude/zen-sagan-xmewba
 | KI-117 | MEDIUM | cost/correctness | OCR (Seitenanalyse PSM 3) verlor auf Kartenfotos fast alle Felder - Gesundheitskarte lief zur KI | FIXED |
 | KI-118 | MEDIUM | correctness | Gesundheitskarten-Parser: exakte Ueberschrift verlangt, Beschriftungs-Rauschen als Name, Vornamen+Geburtsdatum in einer Zeile nicht gelesen | FIXED |
 | KI-119 | HIGH | legal/security | Kundenportal offen ohne Erlaubnis nach 34d GewO - globale serverseitige Sperre, Gast-Chat ohne Anmeldung | FIXED |
+| KI-142 | HIGH | correctness | Familien-Anlage aus dem Eingang: vorbelegter Name aus dem Ausweis eines KINDES ueberschrieb die gewaehlte Hauptperson (Akte auf das Kind, Nummer des Vaters); Anlage ohne Transaktion | FIXED |
+| KI-141 | HIGH | correctness | Familienvorschlag: "aeltester Mann" als Hauptversicherter - vorgeschlagen war ein Vierjaehriger; keine Belege, keine Warnungen | FIXED |
+| KI-140 | HIGH | correctness | Zwei Karten auf einer Seite bzw. Vorder-/Rueckseite auf zwei Seiten: nur die erste Karte wurde gelesen (Geburtsdatum, Anschrift weg) | FIXED |
+| KI-139 | HIGH | correctness | CamScanner-Karten auf farbigem Grund: OCR ohne Vornamen bzw. mit Rauschen hinter dem Namen - kein Parser griff | FIXED |
+| KI-138 | HIGH | correctness | Gesundheitskarte: Werbespruch "Ein Leben lang" (verlesen "Em Loben Cang") als Name; Versichertennummer ohne Pruefziffer/OCR-Reparatur; Kasse nicht ueber das IK | FIXED |
 | KI-137 | HIGH | correctness/data-loss | Hausnummer: Bearbeiten-Formular las nur die Alt-Spalte `address` (bei Neuanlage aus Dokumenten OHNE Nummer); Speichern loeschte die richtig erkannte Hausnummer | FIXED |
 | KI-136 | MEDIUM | security/legal | Fehlerliste `/admin/fehler`: Datenbank-Meldungen enthielten die eingesetzten Werte (Vertragsnummern, Kunden-IDs) | FIXED |
 | KI-135 | HIGH | correctness/usability | Dokumenten-Eingang: Vertragsnummer an einer anderen Akte bzw. abhaengiges Kind brach die Zuordnung mit 500 ab - im Stapel-Weg NACH dem Anlegen des Kunden | FIXED |
@@ -183,6 +188,46 @@ und PHPStan) auf `main` gruen ist.
 - **Location** `.github/workflows/deploy.yml` (Job `deploy`: `appleboy/ssh-action@v1.2.5`; ausserdem `shivammathur/setup-php@v2`)
 - **Description** Ein Tag ist verschiebbar: wird das Fremd-Repository uebernommen, laeuft fremder Code mit `SSH_PRIVATE_KEY` und Root-Deploy auf dem Produktionsserver. Abhilfe: auf vollstaendigen Commit-SHA pinnen (Dependabot aktualisiert SHA-Pins) oder den SSH-Schritt ohne Fremd-Action schreiben. Nicht in diesem PR geaendert: der SHA muss gegen GitHub geprueft werden, das war in der Audit-Umgebung nicht erreichbar.
 - **Discovered** 12.11.2026
+
+### KI-142 - Familien-Anlage: Name eines Kindes, keine Transaktion
+- **Category** correctness · **Severity** HIGH · **Status** FIXED
+- **Location** `SmartDocumentUploadController::createCustomerFromDocuments`, Eingangs-Dialog
+- **Description** Im Browser nachgestellt: das Namensfeld des Dialogs war aus dem Ausweis des Kindes vorbelegt; `applyManualName` ueberschrieb damit die gewaehlte Hauptperson - die Akte hiess wie das Kind und trug die Versichertennummer des Vaters, das Kind stand zusaetzlich als Familienmitglied darin. Ausserdem: Felder ANDERER Personen (Ausweisnummer, Geburtsort, Versichertennummer) flossen aus der zusammengefuehrten Extraktion in die Akte; Kunde, Zuordnung und Familie entstanden ohne Transaktion.
+- **Fix (04.12.2026)**: Hauptperson-Wahl fuellt das Namensfeld; ein Name einer ANDEREN erkannten Person wird serverseitig ignoriert; die Akte bekommt nur die Angaben der Hauptperson (Kontaktdaten bleiben); alles in EINER Transaktion, verschobene Dateien werden bei einem Fehler zurueckgelegt.
+- **Test** `FamilienKartenErkennungTest::test_anlage_uebernimmt_nur_angaben_der_hauptperson`, `::test_fehler_bei_der_familie_legt_nichts_an`
+- **Discovered** 04.12.2026 (Browser-Pruefung)
+
+### KI-141 - Familienvorschlag: Hauptperson ohne Beleg
+- **Category** correctness · **Severity** HIGH · **Status** FIXED
+- **Location** `FamilyBundleService::suggestHauptIndex`
+- **Description** Vorgeschlagen war "der aelteste Mann" - im gemeldeten Fall der vierjaehrige Sohn (beim Vater fehlte das Geschlecht). Zusammengefuehrt wurde nur ueber den exakten Namen.
+- **Fix (04.12.2026)**: Vorschlag NUR mit Beleg (Arbeitsvertrag, Gehaltsabrechnung, Mitgliedsbescheinigung der Person); sonst oder bei mehreren null + Warnung. Personen ueber Versichertennummer/Name/aehnlichen Vornamen zusammengefuehrt, nie bei widerspruechlichem Geburtsdatum. Beziehung und Status getrennt vorgeschlagen; Warnungen (Kind ab 16, beschaeftigtes Kind, fehlendes Geburtsdatum); Bestandsabgleich 40/30/20 ab 70 Punkten.
+- **Test** `FamilienKartenErkennungTest`, `HealthFamilySwitchTest`
+- **Discovered** 04.12.2026 (Betreiber-Screenshot)
+
+### KI-140 - Mehrere Karten in einem Dokument
+- **Category** correctness · **Severity** HIGH · **Status** FIXED
+- **Location** `CompositeDocumentTemplateParser`, `LiestDeutscheAusweiskarte::mrzNamenszeile`
+- **Description** Adobe-Scan-Seiten mit Aufenthaltstitel UND Gesundheitskarte: der erste Parser gewann, die zweite Karte (Geburtsdatum, Anschrift) ging verloren. Vorder- und Rueckseite auf zwei Seiten erkannte der Ausweis-Parser zusammen gar nicht. "SHARK00" in der MRZ-Namenszeile liess die Rueckseite durchfallen.
+- **Fix (04.12.2026)**: bei einem Kartentreffer laufen die uebrigen Kartenparser auf dem ganzen Text UND je Seite; Ergebnis in `data.weitere_karten`, dieselbe Person ergaenzt nur LEERE Felder. 0/1 hinter Buchstaben in der MRZ-Namenszeile = O/I.
+- **Test** `FamilienKartenErkennungTest`
+- **Discovered** 04.12.2026
+
+### KI-139 - Karten auf farbigem Grund (CamScanner)
+- **Category** correctness · **Severity** HIGH · **Status** FIXED
+- **Location** `TesseractTextExtractor`, `DocumentAnalyzer`, `AufenthaltstitelParser::frontNames`
+- **Description** Normale OCR: "10 an ISSA" ohne Vornamen, "Raghad Issa er" - kein Parser griff.
+- **Fix (04.12.2026)**: Ersatzlesung (`LiestErsatzfassung`): Schwarz-Weiss nach dem hellsten Farbkanal (Schwelle 110), PSM 6 - nur wenn kein Parser griff oder eine Karte ohne vollstaendigen Namen kam. Randrauschen vor/hinter Namen wird abgeschnitten.
+- **Test** `OcrErsatzlesungTest`, `FamilienKartenErkennungTest`
+- **Discovered** 04.12.2026
+
+### KI-138 - Gesundheitskarte: Werbespruch als Name, KVNR ohne Pruefung
+- **Category** correctness · **Severity** HIGH · **Status** FIXED
+- **Location** `GesundheitskarteParser`
+- **Description** Die ERSTE passende Zeile galt als Name - auf der DAK-Karte der Spruch "Ein Leben lang" (OCR "Em Loben Cang"). Versichertennummer ohne Pruefziffer ("1424938176" fiel weg), Kasse nur aus Text neben dem IK.
+- **Fix (04.12.2026)**: Name = LETZTE Namenszeile vor der Nummer, Werbesprueche (auch verlesen) nie; `App\Support\Krankenversichertennummer` (Pruefziffer, Reparatur hoechstens 2 Zeichen, nur bei eindeutiger Lesart); `App\Support\KassenIk` (nur auf echten Karten belegte IK).
+- **Test** `KrankenversichertennummerTest`, `FamilienKartenErkennungTest`
+- **Discovered** 04.12.2026 (Betreiber-Screenshot)
 
 ### KI-137 - Hausnummer geht in der Kundenakte verloren
 - **Category** correctness/data-loss · **Severity** HIGH · **Status** FIXED

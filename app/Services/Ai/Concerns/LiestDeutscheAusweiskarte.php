@@ -397,6 +397,13 @@ trait LiestDeutscheAusweiskarte
             if ($nachIndex !== null && $j <= $nachIndex) {
                 continue;
             }
+            // Eine 0 bzw. 1 direkt hinter einem Buchstaben ist in der
+            // Namenszeile ein verlesenes O bzw. I ("SHARK00" = "SHARKOO",
+            // Betreiber-Meldung 04.12.2026) - die Namenszeile kennt keine
+            // Ziffern. Andere Ziffern bleiben: dann ist es keine Namenszeile.
+            if (preg_match('/^[A-Z][A-Z<01]+$/', $line) && ! preg_match('/(?<![A-Z01])[01]/', $line)) {
+                $line = strtr($line, ['0' => 'O', '1' => 'I']);
+            }
             if (! str_contains($line, '<<') || ! preg_match('/^[A-Z][A-Z<]+$/', $line)) {
                 continue;
             }

@@ -67,8 +67,21 @@ class HealthFamilySwitchTest extends TestCase
         $persons = $service->detectPersons([$cards, $ausweis]);
 
         $this->assertCount(4, $persons); // dedupliziert (Ahmed nur einmal)
+        // Ohne Beleg (Arbeitsvertrag, Gehaltsabrechnung, Mitglieds-
+        // bescheinigung) wird NIEMAND vorgeschlagen - frueher galt "der
+        // aelteste Mann" (Betreiber-Meldung 04.12.2026: vorgeschlagen war ein
+        // Vierjaehriger).
+        $this->assertNull($service->suggestHauptIndex($persons));
+        $this->assertNotEmpty($service->vorschlag($persons)['warnungen']);
+
+        // Mit Gehaltsabrechnung des Vaters wird er vorgeschlagen.
+        $lohn = $this->inboxDoc('gehaltsabrechnung', [
+            'person' => ['first_name' => 'Ahmed', 'last_name' => 'Nassar', 'birth_date' => '1990-01-01'],
+        ], 'lohn.pdf');
+        $persons = $service->detectPersons([$cards, $ausweis, $lohn]);
         $haupt = $persons[$service->suggestHauptIndex($persons)];
-        $this->assertSame('Ahmed', $haupt['first_name']); // aeltester Mann
+        $this->assertSame('Ahmed', $haupt['first_name']);
+        $this->assertSame('Gehaltsabrechnung', $haupt['beleg']);
     }
 
     public function test_full_family_switch_flow_regular_wechsel(): void
@@ -76,7 +89,7 @@ class HealthFamilySwitchTest extends TestCase
         [$cards, $ausweis] = $this->familyBundle();
         $service = new FamilyBundleService;
         $persons = $service->detectPersons([$cards, $ausweis]);
-        $hauptIndex = $service->suggestHauptIndex($persons);
+        $hauptIndex = array_search('Ahmed', array_column($persons, 'first_name'), true);
         $members = [];
         foreach ($persons as $i => $p) {
             if ($i === $hauptIndex) continue;
