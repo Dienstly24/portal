@@ -9,7 +9,6 @@ use App\Models\Gkv\GkvProvisionAbgleich;
 use App\Models\Gkv\GkvProvisionImport;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Smalot\PdfParser\Parser;
 use Throwable;
@@ -80,7 +79,7 @@ class GkvProvisionService
 
     public function bestaetigen(GkvProvisionAbgleich $zeile, int $antragId, User $user, bool $trotzDuplikat = false): GkvProvision
     {
-        $this->darf($user);
+        $this->darf($user, 'gkv.confirm_provisions');
 
         return DB::transaction(function () use ($zeile, $antragId, $user, $trotzDuplikat) {
             /** @var GkvProvisionAbgleich $zeile */
@@ -113,7 +112,7 @@ class GkvProvisionService
 
     public function ablehnen(GkvProvisionAbgleich $zeile, User $user, string $notiz): void
     {
-        $this->darf($user);
+        $this->darf($user, 'gkv.confirm_provisions');
         if (in_array($zeile->status, ['bestaetigt', 'abgelehnt'], true)) {
             throw new GkvFehler('Diese Zeile ist bereits bearbeitet.');
         }
@@ -130,9 +129,14 @@ class GkvProvisionService
         $import->forceFill(['status' => $offen ? 'offen' : 'erledigt'])->save();
     }
 
-    private function darf(User $user): void
+    /**
+     * Einlesen: gkv.manage_provisions (schliesst provisionen-verwalten ein).
+     * Bestaetigen/Ablehnen: gkv.confirm_provisions - ein eigenes Recht, weil
+     * erst die Bestaetigung eine Provision entstehen laesst.
+     */
+    private function darf(User $user, string $recht = 'gkv.manage_provisions'): void
     {
-        if (! Gate::forUser($user)->allows('provisionen-verwalten')) {
+        if (! GkvBerechtigung::darf($user, $recht)) {
             throw new GkvFehler('Provisionen sieht und bearbeitet nur, wer das Recht dafuer hat.');
         }
     }

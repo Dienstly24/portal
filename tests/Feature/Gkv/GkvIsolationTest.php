@@ -20,7 +20,6 @@ class GkvIsolationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['dienstly24.vermittler_id_default' => 'D24-TEST']);
     }
 
     public function test_mitarbeiter_sieht_nur_angelegte_oder_zugewiesene(): void

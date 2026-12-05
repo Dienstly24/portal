@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 05.12.2026 - GKV-Zentrale Phase 1 (Steuerzentrale)
+
+- Task: Betreiber-Auftrag "Dienstly24 GKV Management System" (Abschnitte 1-27), Phase 1: Menuepunkt, Uebersicht, Kassen-Verwaltung, Kontakte, Vermittler-ID, Formulare, Rechte, Aenderungsverlauf. Phasen 2-5 offen (`docs/GKV_ZENTRALE.md`).
+- Files: Migration `2026_12_08_100000_gkv_zentrale_phase1`; C `Gkv\GkvUebersichtController`, `GkvFormulareController`, `GkvEinstellungenController` (neu), `GkvKassenController` (neu geschrieben); Requests `app/Http/Requests/Gkv/*`; S `Gkv\GkvBerechtigung`, `GkvKassenService`, `GkvKassenBereitschaft` (neu), `GkvRechte`, `VermittlerIdResolver`, `GkvFormularService`, `GkvProvisionService`, `GkvVersandService`; M `Gkv\GkvAenderung`, `GkvBenutzerRecht` (neu), `GkvKrankenkasse`, `GkvKassenKontakt`, `GkvFormular`, `GkvFormularVersion`, `GkvFormularTest`, `GkvVermittlernummer`; `AppServiceProvider` (Gates); `AdminNavigation`, `NavIcons`; Views `admin/gkv/*` (uebersicht, kassen, kasse_neu, kasse + 7 Reiter, formulare, einstellungen, _nav); `admin/contracts` (GKV-Link entfernt); `config/dienstly24.php`, `.env.example` (`GKV_VERMITTLER_ID_DEFAULT` entfernt); `routes/web.php`; Doku `docs/GKV_ZENTRALE.md`, `docs/ANLEITUNG_GKV_AR.md`.
+- Components: GKV-Modul, Seitenleiste, Provisionen GKV.
+- Database: `gkv_krankenkassen`/`gkv_kassen_kontakte`/`gkv_formular_versionen` neue Spalten; neue Tabellen `gkv_aenderungen`, `gkv_benutzer_rechte`; `users.beschaeftigungsart`. Nur additiv.
+- API: Routen `admin.gkv.*` neu geordnet (Antragsliste `/admin/gkv/antraege`, Kassen `/admin/gkv/krankenkassen/{id}/{tab?}`); alte Namen `admin.gkv.kasse.update/.nummer/.nummer.umschalten` entfallen, Fassung freigeben heisst `admin.gkv.kasse.fassung.freigeben`. Partner-API unveraendert.
+- Side effects: (1) Vermittler-ID nur noch Firmen-ID je Kasse - persoenliche IDs und die Konfiguration werden nicht mehr benutzt; Kassen ohne Firmen-ID nehmen keine Antraege an. (2) Genehmigen/Senden verlangt zusaetzlich `gkv.review_application`/`gkv.send_application` - der Admin muss sie nach dem Deploy vergeben. (3) Provision bestaetigen verlangt `gkv.confirm_provisions` (vorher genuegte `provisionen-verwalten`). (4) Mitarbeiter sehen die Kassen (lesend). (5) Seitenleiste 17 Punkte.
+- Tests: neu `GkvZentraleTest` (12), `VermittlerIdTest` neu geschrieben (6); angepasst `GkvOberflaecheTest`, `GkvRechteTest`, `GkvPartnerApiTest`, `AdminNavigationTest`, Trait `GkvTestDaten` (jeweils mit Begruendung im Test). Volle Suite SQLite, pint, phpstan (lokal, KI-018 Umgehung 2).
+- Result: ACTIVE nach Merge; Kassen bleiben inaktiv bis zur Einrichtung durch den Admin.
+
 ## 07.12.2026 - GKV-Modul Phase 2 (Oberflaeche, PDF, Postfach, Provisionen, Sicherheit, Partner)
 
 - Task: Master-Spezifikation V2.0 Phase 2 + Betreiber-Entscheidungen 04.12.2026; Phase 3 dokumentiert, nicht gebaut (`docs/GKV_MODUL_PHASE2.md`).

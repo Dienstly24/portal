@@ -1,6 +1,6 @@
 # Routen-Inventar (generiert)
 
-Generiert am 04.12.2026 aus `php artisan route:list --json` (614 Routen).
+Generiert am 05.12.2026 aus `php artisan route:list --json` (628 Routen).
 **Nicht von Hand pflegen** - neu erzeugen mit `scripts/wissensbasis-routen.php` (Aufruf siehe Dateikopf).
 Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintraegen gilt der ENGSTE (alle muessen passen).
 
@@ -199,39 +199,53 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | DELETE | `admin/firmensignaturen/{id}` | admin.signatures.company.destroy | auth role:staff |
 | GET | `admin/firmensignaturen/{id}/bild` | admin.signatures.company.image | auth role:staff |
 | POST | `admin/firmensignaturen/{id}/standard` | admin.signatures.company.default | auth role:staff |
-| GET | `admin/gkv` | admin.gkv.index | auth role:staff |
-| POST | `admin/gkv` | admin.gkv.store | auth role:staff |
-| GET | `admin/gkv/antrag/{uuid}` | admin.gkv.show | auth role:staff |
-| POST | `admin/gkv/antrag/{uuid}/antworten` | admin.gkv.antworten | auth role:staff |
-| POST | `admin/gkv/antrag/{uuid}/daten` | admin.gkv.daten | auth role:staff |
-| POST | `admin/gkv/antrag/{uuid}/pdf` | admin.gkv.pdf | auth role:staff |
-| POST | `admin/gkv/antrag/{uuid}/senden` | admin.gkv.senden | auth role:staff |
-| POST | `admin/gkv/antrag/{uuid}/status` | admin.gkv.status | auth role:staff |
-| POST | `admin/gkv/antrag/{uuid}/zuweisen` | admin.gkv.zuweisen | auth role:staff |
-| GET | `admin/gkv/kassen` | admin.gkv.kassen | auth role:staff role:admin |
-| GET | `admin/gkv/kassen/{id}` | admin.gkv.kasse.show | auth role:staff role:admin |
-| PUT | `admin/gkv/kassen/{id}` | admin.gkv.kasse.update | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/fassungen/{version}/aktivieren` | admin.gkv.kasse.aktivieren | auth role:staff role:admin |
-| GET | `admin/gkv/kassen/{id}/fassungen/{version}/probelauf` | admin.gkv.kasse.probelauf | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/fassungen/{version}/test` | admin.gkv.kasse.test | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/formulare` | admin.gkv.kasse.formular | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/kontakte` | admin.gkv.kasse.kontakt | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/kontakte/{kontakt}/umschalten` | admin.gkv.kasse.kontakt.umschalten | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/rechte` | admin.gkv.kasse.rechte | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/tarife` | admin.gkv.kasse.tarif | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/tarife/{tarif}/umschalten` | admin.gkv.kasse.tarif.umschalten | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/vermittlernummern` | admin.gkv.kasse.nummer | auth role:staff role:admin |
-| POST | `admin/gkv/kassen/{id}/vermittlernummern/{nummer}/umschalten` | admin.gkv.kasse.nummer.umschalten | auth role:staff role:admin |
-| GET | `admin/gkv/neu` | admin.gkv.create | auth role:staff |
-| GET | `admin/gkv/postfach` | admin.gkv.postfach | auth role:staff role:admin,manager |
-| POST | `admin/gkv/postfach/{mail}/zuordnen` | admin.gkv.postfach.zuordnen | auth role:staff role:admin,manager |
-| GET | `admin/gkv/provisionen` | admin.gkv.provisionen.index | auth role:staff can:provisionen-verwalten |
-| POST | `admin/gkv/provisionen` | admin.gkv.provisionen.import | auth role:staff can:provisionen-verwalten |
-| POST | `admin/gkv/provisionen/zeile/{zeile}/ablehnen` | admin.gkv.provisionen.ablehnen | auth role:staff can:provisionen-verwalten |
-| POST | `admin/gkv/provisionen/zeile/{zeile}/bestaetigen` | admin.gkv.provisionen.bestaetigen | auth role:staff can:provisionen-verwalten |
-| GET | `admin/gkv/provisionen/{id}` | admin.gkv.provisionen.show | auth role:staff can:provisionen-verwalten |
-| GET | `admin/gkv/sicherheit` | admin.gkv.sicherheit | auth role:staff role:admin |
-| POST | `admin/gkv/sicherheit/{id}/erledigt` | admin.gkv.sicherheit.erledigt | auth role:staff role:admin |
+| GET | `admin/gkv` | admin.gkv.uebersicht | auth role:staff can:gkv.view |
+| GET | `admin/gkv/antraege` | admin.gkv.index | auth role:staff can:gkv.view |
+| POST | `admin/gkv/antraege` | admin.gkv.store | auth role:staff can:gkv.view can:gkv.create_application |
+| GET | `admin/gkv/antraege/neu` | admin.gkv.create | auth role:staff can:gkv.view can:gkv.create_application |
+| GET | `admin/gkv/antrag/{uuid}` | admin.gkv.show | auth role:staff can:gkv.view |
+| POST | `admin/gkv/antrag/{uuid}/antworten` | admin.gkv.antworten | auth role:staff can:gkv.view |
+| POST | `admin/gkv/antrag/{uuid}/daten` | admin.gkv.daten | auth role:staff can:gkv.view |
+| POST | `admin/gkv/antrag/{uuid}/pdf` | admin.gkv.pdf | auth role:staff can:gkv.view |
+| POST | `admin/gkv/antrag/{uuid}/senden` | admin.gkv.senden | auth role:staff can:gkv.view |
+| POST | `admin/gkv/antrag/{uuid}/status` | admin.gkv.status | auth role:staff can:gkv.view |
+| POST | `admin/gkv/antrag/{uuid}/zuweisen` | admin.gkv.zuweisen | auth role:staff can:gkv.view |
+| GET | `admin/gkv/einstellungen` | admin.gkv.einstellungen | auth role:staff can:gkv.view role:admin |
+| POST | `admin/gkv/einstellungen/{user}` | admin.gkv.einstellungen.speichern | auth role:staff can:gkv.view role:admin |
+| GET | `admin/gkv/formulare` | admin.gkv.formulare | auth role:staff can:gkv.view |
+| GET | `admin/gkv/krankenkassen` | admin.gkv.kassen | auth role:staff can:gkv.view |
+| POST | `admin/gkv/krankenkassen` | admin.gkv.kassen.store | auth role:staff can:gkv.view can:gkv.manage_companies |
+| GET | `admin/gkv/krankenkassen/neu` | admin.gkv.kassen.create | auth role:staff can:gkv.view can:gkv.manage_companies |
+| POST | `admin/gkv/krankenkassen/{id}/aktivieren` | admin.gkv.kasse.aktivieren | auth role:staff can:gkv.view can:gkv.manage_companies |
+| POST | `admin/gkv/krankenkassen/{id}/deaktivieren` | admin.gkv.kasse.deaktivieren | auth role:staff can:gkv.view can:gkv.manage_companies |
+| POST | `admin/gkv/krankenkassen/{id}/fassungen/{version}/freigeben` | admin.gkv.kasse.fassung.freigeben | auth role:staff can:gkv.view can:gkv.manage_forms |
+| POST | `admin/gkv/krankenkassen/{id}/fassungen/{version}/mapping` | admin.gkv.kasse.formular.mapping | auth role:staff can:gkv.view can:gkv.manage_forms |
+| GET | `admin/gkv/krankenkassen/{id}/fassungen/{version}/original` | admin.gkv.kasse.formular.original | auth role:staff can:gkv.view |
+| GET | `admin/gkv/krankenkassen/{id}/fassungen/{version}/probelauf` | admin.gkv.kasse.probelauf | auth role:staff can:gkv.view can:gkv.manage_forms |
+| POST | `admin/gkv/krankenkassen/{id}/fassungen/{version}/test` | admin.gkv.kasse.test | auth role:staff can:gkv.view can:gkv.manage_forms |
+| GET | `admin/gkv/krankenkassen/{id}/fassungen/{version}/vorschau` | admin.gkv.kasse.formular.vorschau | auth role:staff can:gkv.view |
+| POST | `admin/gkv/krankenkassen/{id}/formulare` | admin.gkv.kasse.formular | auth role:staff can:gkv.view can:gkv.manage_forms |
+| POST | `admin/gkv/krankenkassen/{id}/kontakte` | admin.gkv.kasse.kontakt | auth role:staff can:gkv.view can:gkv.manage_contacts |
+| PUT | `admin/gkv/krankenkassen/{id}/kontakte/{kontakt}` | admin.gkv.kasse.kontakt.update | auth role:staff can:gkv.view can:gkv.manage_contacts |
+| POST | `admin/gkv/krankenkassen/{id}/kontakte/{kontakt}/umschalten` | admin.gkv.kasse.kontakt.umschalten | auth role:staff can:gkv.view can:gkv.manage_contacts |
+| GET | `admin/gkv/krankenkassen/{id}/logo` | admin.gkv.kasse.logo.bild | auth role:staff can:gkv.view |
+| POST | `admin/gkv/krankenkassen/{id}/logo/entfernen` | admin.gkv.kasse.logo.entfernen | auth role:staff can:gkv.view can:gkv.manage_companies |
+| POST | `admin/gkv/krankenkassen/{id}/rechte` | admin.gkv.kasse.rechte | auth role:staff can:gkv.view role:admin |
+| PUT | `admin/gkv/krankenkassen/{id}/stammdaten` | admin.gkv.kasse.stammdaten | auth role:staff can:gkv.view can:gkv.manage_companies |
+| POST | `admin/gkv/krankenkassen/{id}/tarife` | admin.gkv.kasse.tarif | auth role:staff can:gkv.view can:gkv.manage_companies |
+| POST | `admin/gkv/krankenkassen/{id}/tarife/{tarif}/umschalten` | admin.gkv.kasse.tarif.umschalten | auth role:staff can:gkv.view can:gkv.manage_companies |
+| POST | `admin/gkv/krankenkassen/{id}/vermittler-id` | admin.gkv.kasse.vermittler | auth role:staff can:gkv.view can:gkv.manage_vermittler_id |
+| PUT | `admin/gkv/krankenkassen/{id}/versand` | admin.gkv.kasse.versand | auth role:staff can:gkv.view can:gkv.manage_contacts |
+| GET | `admin/gkv/krankenkassen/{id}/{tab?}` | admin.gkv.kasse.show | auth role:staff can:gkv.view |
+| GET | `admin/gkv/postfach` | admin.gkv.postfach | auth role:staff can:gkv.view can:gkv.manage_postfach |
+| POST | `admin/gkv/postfach/{mail}/zuordnen` | admin.gkv.postfach.zuordnen | auth role:staff can:gkv.view can:gkv.manage_postfach |
+| GET | `admin/gkv/provisionen` | admin.gkv.provisionen.index | auth role:staff can:gkv.view can:gkv.manage_provisions |
+| POST | `admin/gkv/provisionen` | admin.gkv.provisionen.import | auth role:staff can:gkv.view can:gkv.manage_provisions |
+| POST | `admin/gkv/provisionen/zeile/{zeile}/ablehnen` | admin.gkv.provisionen.ablehnen | auth role:staff can:gkv.view can:gkv.manage_provisions can:gkv.confirm_provisions |
+| POST | `admin/gkv/provisionen/zeile/{zeile}/bestaetigen` | admin.gkv.provisionen.bestaetigen | auth role:staff can:gkv.view can:gkv.manage_provisions can:gkv.confirm_provisions |
+| GET | `admin/gkv/provisionen/{id}` | admin.gkv.provisionen.show | auth role:staff can:gkv.view can:gkv.manage_provisions |
+| GET | `admin/gkv/sicherheit` | admin.gkv.sicherheit | auth role:staff can:gkv.view role:admin |
+| POST | `admin/gkv/sicherheit/{id}/erledigt` | admin.gkv.sicherheit.erledigt | auth role:staff can:gkv.view role:admin |
 | POST | `admin/haushalt-mitglieder/{id}/austragen` | admin.haushalt.austragen | auth role:staff |
 | POST | `admin/haushalt-mitglieder/{id}/beitragszahler` | admin.haushalt.beitragszahler | auth role:staff |
 | POST | `admin/haushalt-mitglieder/{id}/hauptansprechpartner` | admin.haushalt.hauptansprechpartner | auth role:staff |

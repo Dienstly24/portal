@@ -6070,7 +6070,9 @@ keine zweite Kunden-, Dokument-, Mail- oder Provisionstabelle.
   `kunden_zugriffslog` (append-only). Startkassen KKH, VIACTIV, DAK, novitas
   sind INAKTIV und ohne Kontaktdaten angelegt (keine erfundenen Daten) - der
   Admin pflegt Antrag-E-Mail und Vermittler-IDs und schaltet sie dann aktiv.
-- **Vermittler-ID** (`VermittlerIdResolver`): eigene aktive Nummer des
+- **Vermittler-ID** (ABGELOEST 05.12.2026 - siehe "GKV-Zentrale": jetzt
+  genau EINE Firmen-ID je Kasse, keine Konfiguration mehr). Stand 04.12.:
+  (`VermittlerIdResolver`): eigene aktive Nummer des
   Nutzers (Partner: `vermittler`, Personal: `mitarbeiter`) > aktive
   Firmennummer der Kasse > `config('dienstly24.vermittler_id_default')`
   (`GKV_VERMITTLER_ID_DEFAULT`) > Fehler, KEIN Antrag. Der Wert wird in
@@ -6111,10 +6113,8 @@ Vollstaendig in `docs/GKV_MODUL_PHASE2.md`. Kurzfassung:
 - **Oberflaeche** `/admin/gkv` (Controller `app/Http/Controllers/Gkv/`):
   Antragsliste (nur sichtbare), Anlegen (auch aus der Kundenakte, Menue
   "•••"), Akte mit Verlauf, Status, Zuweisung, Daten, PDF, Versand,
-  Nachrichten. Kein eigener Menuepunkt: der Bereich gehoert zu "Vertraege"
-  (Link in der Vertragsliste) - die Seitenleiste bleibt bei 16 Punkten.
-  Reiter: Kassen-Postfach (admin/manager), Provisionen
-  (`provisionen-verwalten`), Kassen + Sicherheit (admin).
+  Nachrichten. (Navigation und Rechte seit 05.12.2026 siehe
+  "GKV-Zentrale": eigener Menuepunkt, Rechte `gkv.*`.)
   Jede Antrags-Aktion laeuft ueber `authorizeAntrag()` (Scope
   `sichtbarFuer`, fremd = 404 + `fremdzugriff`).
 - **Rechte je Kasse** `gkv_kasse_rechte` (`GkvRechte`): erstellen /
@@ -6152,6 +6152,50 @@ Vollstaendig in `docs/GKV_MODUL_PHASE2.md`. Kurzfassung:
 - Tests: `GkvPdfEngineTest`, `GkvFormularUndPdfTest`, `GkvRechteTest`,
   `GkvVersandUndPostfachTest`, `GkvProvisionTest`, `GkvSicherheitTest`,
   `GkvPartnerApiTest`, `GkvOberflaecheTest`.
+
+## GKV-Zentrale (Betreiber-Auftrag 05.12.2026, Phase 1 "Steuerzentrale")
+
+Vollstaendig in `docs/GKV_ZENTRALE.md`, Bedienung arabisch in
+`docs/ANLEITUNG_GKV_AR.md` (12 Schritte). Kurzfassung:
+
+- **Eigener Menuepunkt "GKV"** (Gruppe Kunden, nach Vertraege, nur mit
+  `gkv.view`; Grenze der Seitenleiste begruendet auf 17). Bereiche:
+  Uebersicht (rollenabhaengig, Mitarbeiter nur eigene Antraege),
+  Krankenkassen (Karten mit Logo/Status/Maengeln), Kunden & Antraege
+  (`/admin/gkv/antraege`), Postfach, Formulare & Dokumente, Provisionen,
+  Einstellungen (admin), Sicherheit (admin). Auswertungen erst Phase 5 -
+  kein Platzhalter.
+- **Rechte `gkv.*`** (`GkvBerechtigung`, 14 Gates): Rollen-Grundrechte
+  (manager: view/create/edit/review/postfach; support/employee:
+  view/create/edit) + ausdrueckliche Freigaben `gkv_benutzer_rechte`
+  (GKV -> Einstellungen, nur admin, protokolliert). Partner/Kunden: nichts.
+  Antrag anlegen/genehmigen/senden verlangt GLOBALES Recht UND Kassenrecht
+  (`GkvRechte::GLOBAL`). Provision bestaetigen ist ein eigenes Recht
+  (`gkv.confirm_provisions`), `can_manage_commissions` genuegt nur zum
+  Einlesen. `users.beschaeftigungsart` = angestellt/frei (freie
+  Mitarbeiter, dieselben Konten).
+- **Vermittler-ID = EINE Firmen-ID je Kasse** (Regel vom 04.12. abgeloest).
+  Neue persoenliche Nummern wirft `GkvVermittlernummer::creating`;
+  `config('dienstly24.vermittler_id_default')`/`GKV_VERMITTLER_ID_DEFAULT`
+  ist ENTFERNT. Aendern nur mit `gkv.manage_vermittler_id` und Grund,
+  `vermittler_id_used` am Antrag bleibt eingefroren. Ohne ID kein Antrag.
+- **Kassen**: Anlage immer inaktiv (`aktiv` nicht fillable); Aktivieren nur
+  ohne Maengel (`GkvKassenBereitschaft`: ID, Antragsempfaenger bzw.
+  Portal-URL, freigegebener nicht abgelaufener Mitgliedsantrag);
+  Deaktivieren mit Grund. Alle Schreibwege in `GkvKassenService` (Recht +
+  Verlauf). Logo PNG/JPG/WebP, max. 1 MB / 2000 px, mit GD neu kodiert,
+  privat, Route mit `nosniff` - kein SVG.
+- **Kontakte**: 8 Rollen; Empfaenger je Nachrichtenart in `config.routing`
+  (`kontaktFuer`): bestimmter Kontakt > Standardrolle > allgemein - neue
+  ANTRAEGE fallen NIE auf den allgemeinen Kontakt.
+- **Formulare**: Arten, Gueltigkeit, Original-Dateiname; Mapping aendern =
+  neue Fassung derselben PDF; Freigabe nur nach bestandenem Test, nie
+  abgelaufen; Vorschau/Original hash-geprueft. Keine OCR-Felderkennung.
+- **Aenderungsverlauf** `gkv_aenderungen` (append-only, alt/neu/Grund je
+  Kasse), Reiter "Aenderungsverlauf".
+- Tests: `GkvZentraleTest`, `VermittlerIdTest` (neu, alte Rangfolge
+  bewusst ersetzt), angepasst `GkvOberflaecheTest`, `GkvRechteTest`,
+  `GkvPartnerApiTest`, `AdminNavigationTest`.
 
 ## Offene Themen / wartet auf den Betreiber
 

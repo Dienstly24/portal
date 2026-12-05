@@ -21,7 +21,6 @@ class GkvPartnerApiTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
-        config(['dienstly24.vermittler_id_default' => 'GEHEIM-ID-123']);
     }
 
     public function test_kundenliste_nur_eigene_und_nur_uuids(): void
@@ -50,7 +49,7 @@ class GkvPartnerApiTest extends TestCase
         $p = $this->partner();
         $u = User::find($p->user_id);
         $kunde = $this->kunde(null, $p);
-        $kasse = $this->kasse();
+        $kasse = $this->kasse(['vermittler_id' => 'GEHEIM-ID-123']);
 
         $r = $this->actingAs($u)->postJson(route('api.partner.gkv.antraege.store'), [
             'kunde_uuid' => (string) $kunde->id, 'krankenkasse_uuid' => $kasse->uuid,
@@ -77,7 +76,7 @@ class GkvPartnerApiTest extends TestCase
     public function test_download_nur_per_signiertem_link_fuer_den_nutzer_mit_wasserzeichen(): void
     {
         $admin = User::factory()->create(['role' => 'admin', 'name' => 'Admin Eins']);
-        $kasse = $this->kasse();
+        $kasse = $this->kasse(['vermittler_id' => 'GEHEIM-ID-123']);
         $svc = app(GkvFormularService::class);
         $v = $svc->neueVersion($svc->formular($kasse, 'mitgliedsantrag', 'MA', $admin), GkvPdfFixture::acroform(), GkvPdfFixture::mapping(), 'acroform', $admin);
         $svc->testErfassen($v, $admin, 'ok', null);
@@ -110,7 +109,7 @@ class GkvPartnerApiTest extends TestCase
     {
         $p = $this->partner();
         $u = User::find($p->user_id);
-        $kasse = $this->kasse();
+        $kasse = $this->kasse(['vermittler_id' => 'GEHEIM-ID-123']);
         $this->actingAs($u)->post(route('partner.gkv.store'), ['kunde_uuid' => (string) $this->kunde(null, $p)->id, 'krankenkasse_uuid' => $kasse->uuid])
             ->assertRedirect()->assertSessionHas('success');
         $this->actingAs($u)->get(route('partner.gkv'))->assertOk()->assertSee('Entwurf')->assertDontSee('GEHEIM-ID-123');

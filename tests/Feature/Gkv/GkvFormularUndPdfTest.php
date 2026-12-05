@@ -25,7 +25,6 @@ class GkvFormularUndPdfTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
-        config(['dienstly24.vermittler_id_default' => 'D24-TEST']);
     }
 
     private function admin(): User

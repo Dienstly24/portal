@@ -33,7 +33,7 @@ class GkvVersandUndPostfachTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         Mail::fake();
-        config(['dienstly24.vermittler_id_default' => 'D24-TEST', 'dienstly24.gkv_postfach' => 'kv@dienstly24.de']);
+        config(['dienstly24.gkv_postfach' => 'kv@dienstly24.de']);
     }
 
     /** @return array{0: GkvAntrag, 1: User} */

@@ -102,6 +102,7 @@ use App\Services\Commission\CommissionReadService;
 use App\Services\Commission\Sources\ContractCommissionSource;
 use App\Services\Commission\Sources\ProvisionSource;
 use App\Services\Commission\Sources\VermittlerSettlementSource;
+use App\Services\Gkv\GkvBerechtigung;
 use App\Services\Gkv\SicherheitsMonitor;
 use App\Services\Messaging\Channels\ChannelManager;
 use App\Services\Messaging\Channels\InternalChatAdapter;
@@ -523,6 +524,9 @@ class AppServiceProvider extends ServiceProvider
             'provisionen-verwalten',
             fn ($user) => $user->role === 'admin' || (bool) ($user->can_manage_commissions ?? false)
         );
+
+        // GKV-Modul: globale Rechte gkv.* an EINER Stelle (GkvBerechtigung).
+        GkvBerechtigung::registriereGates();
 
         // Firmenbilder (Unternehmenssignatur, Stempel, Logo) sind ein
         // VERTRAUENSGEGENSTAND: wer sie anlegen oder aendern darf, kann die

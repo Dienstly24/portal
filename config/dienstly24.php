@@ -5,19 +5,14 @@
 | Dienstly24 - GKV-Modul (Betreiber-Entscheidung 04.12.2026)
 |--------------------------------------------------------------------------
 |
-| vermittler_id_default: letzte Rueckfallstufe der Vermittler-ID, wenn fuer
-| die Kasse weder eine eigene Nummer des Nutzers noch eine Firmennummer in
-| gkv_vermittlernummern hinterlegt ist. Leer = kein Rueckfall, der Antrag
-| kann dann nicht angelegt werden.
-|
-| ID-Wechsel (z.B. nach Erhalt der Erlaubnis nach Paragraph 34d GewO): nur
-| diesen Wert bzw. die Firmennummern aendern. Neue Antraege nehmen die neue
-| ID, bestehende behalten ihre eingefrorene vermittler_id_used.
+| Die Vermittler-ID steht seit 05.12.2026 AUSSCHLIESSLICH in den
+| Einstellungen der jeweiligen Kasse (eine Unternehmens-ID je Kasse) - es
+| gibt keinen Rueckfallwert mehr in dieser Datei. Neue Antraege nehmen die
+| aktuelle ID der Kasse, bestehende behalten ihre eingefrorene
+| vermittler_id_used.
 */
 
 return [
-    'vermittler_id_default' => env('GKV_VERMITTLER_ID_DEFAULT'),
-
     // Kassen-Postfach: Mails an diese Adresse werden ueber die Vorgangsnummer
     // einem Antrag zugeordnet (nie automatisch beantwortet). Auch Reply-To
     // jeder Mail an eine Kasse.

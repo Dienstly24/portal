@@ -3,235 +3,304 @@
 namespace App\Http\Controllers\Gkv;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Gkv\KasseStammdatenRequest;
+use App\Http\Requests\Gkv\KontaktRequest;
+use App\Models\Gkv\GkvAenderung;
+use App\Models\Gkv\GkvAntrag;
 use App\Models\Gkv\GkvFormular;
-use App\Models\Gkv\GkvFormularVersion;
 use App\Models\Gkv\GkvKassenKontakt;
 use App\Models\Gkv\GkvKasseRecht;
 use App\Models\Gkv\GkvKrankenkasse;
 use App\Models\Gkv\GkvTarif;
-use App\Models\Gkv\GkvVermittlernummer;
 use App\Models\User;
 use App\Services\Gkv\GkvFehler;
-use App\Services\Gkv\GkvFormularService;
+use App\Services\Gkv\GkvKassenBereitschaft;
+use App\Services\Gkv\GkvKassenService;
+use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 
 /**
- * Interface C - Kassen-Verwaltung (nur admin): Stammdaten, Kontakte,
- * Vermittler-IDs, Rechte, Tarife, Formulare mit Fassungen und Pflichttest.
+ * Krankenkassen-Verwaltung: Uebersicht (Karten), Anlegen und die Kassen-Akte
+ * mit sieben Reitern. Jede schreibende Aktion laeuft ueber GkvKassenService
+ * (Recht + Aenderungsverlauf); die Routen tragen zusaetzlich das Recht.
  */
 class GkvKassenController extends Controller
 {
-    public function index()
-    {
-        $kassen = GkvKrankenkasse::withCount('tarife')->orderBy('name')->get();
+    public const REITER = [
+        'stammdaten' => 'Stammdaten',
+        'kontakte' => 'Kontakte',
+        'vermittler' => 'Vermittler-ID',
+        'formulare' => 'PDF & Formulare',
+        'versand' => 'E-Mail & Versand',
+        'berechtigungen' => 'Berechtigungen',
+        'verlauf' => 'Änderungsverlauf',
+    ];
 
-        return view('admin.gkv.kassen', compact('kassen'));
+    public function __construct(private GkvKassenService $service)
+    {
     }
 
-    public function show(int $id)
+    public function index(Request $request)
     {
-        $kasse = GkvKrankenkasse::findOrFail($id);
-        $kontakte = GkvKassenKontakt::where('krankenkasse_id', $id)->orderByDesc('aktiv')->orderBy('rolle')->get();
-        $nummern = GkvVermittlernummer::where('krankenkasse_id', $id)->orderByDesc('aktiv')->get();
-        $rechte = GkvKasseRecht::where('krankenkasse_id', $id)->get()->keyBy('user_id');
-        $mitarbeiter = User::whereIn('role', ['manager', 'support', 'employee'])->where('is_active', true)->orderBy('name')->get(['id', 'name', 'role']);
-        $alleMitarbeiter = User::whereIn('role', ['admin', 'manager', 'support', 'employee'])->where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        $partnerKonten = User::where('role', 'partner')->where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        $tarife = GkvTarif::where('krankenkasse_id', $id)->orderByDesc('aktiv')->orderBy('name')->get();
-        $formulare = GkvFormular::with(['versionen.tests'])->where('krankenkasse_id', $id)->get();
+        $suche = trim((string) $request->query('q', ''));
+        $filter = (string) $request->query('status', '');
+        $kassen = GkvKrankenkasse::query()
+            ->when($suche !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', '%'.addcslashes($suche, '%_\\').'%')
+                ->orWhere('kurzname', 'like', '%'.addcslashes($suche, '%_\\').'%')))
+            ->when($filter === 'aktiv', fn ($q) => $q->where('aktiv', true))
+            ->when($filter === 'inaktiv', fn ($q) => $q->where('aktiv', false))
+            ->withCount(['kontakte as kontakte_aktiv' => fn ($q) => $q->where('aktiv', true)])
+            ->orderByDesc('aktiv')->orderBy('name')->get();
+        $maengel = $kassen->mapWithKeys(fn ($k) => [$k->id => GkvKassenBereitschaft::maengel($k)]);
 
-        return view('admin.gkv.kasse', compact('kasse', 'kontakte', 'nummern', 'rechte', 'mitarbeiter', 'alleMitarbeiter', 'partnerKonten', 'tarife', 'formulare'));
+        return view('admin.gkv.kassen', compact('kassen', 'maengel', 'suche', 'filter'));
     }
 
-    public function update(Request $request, int $id)
+    public function create()
     {
-        $kasse = GkvKrankenkasse::findOrFail($id);
-        $data = $request->validate([
-            'name' => 'required|string|max:150', 'kurzname' => 'nullable|string|max:50',
-            'ik_nummer' => 'nullable|digits:9', 'versandweg' => 'required|in:'.implode(',', GkvKrankenkasse::VERSANDWEGE),
-            'antrag_email' => 'nullable|email|max:255', 'portal_url' => 'nullable|url:https|max:255',
-            'zustaendig_user_id' => 'nullable|integer|exists:users,id', 'aktiv' => 'nullable|boolean',
-            'config' => 'nullable|string|max:5000',
-        ]);
-        $config = null;
-        if (trim((string) ($data['config'] ?? '')) !== '') {
-            $config = json_decode((string) $data['config'], true);
-            if (! is_array($config)) {
-                return back()->withInput()->with('error', 'Konfiguration ist kein gueltiges JSON.');
-            }
+        return view('admin.gkv.kasse_neu');
+    }
+
+    public function store(KasseStammdatenRequest $request)
+    {
+        $daten = $request->stammdaten();
+        if ($daten === null) {
+            return back()->withInput()->with('error', 'Die erweiterte Konfiguration ist kein gültiges JSON.');
         }
-        $data['aktiv'] = $request->boolean('aktiv');
-        $data['config'] = $config;
-        $kasse->fill($data)->save();
 
-        return back()->with('success', 'Kasse gespeichert.');
+        return $this->mitFehler(function () use ($request, $daten) {
+            $kasse = $this->service->anlegen($request->user(), $daten, $request->file('logo'));
+
+            return redirect()->route('admin.gkv.kasse.show', [$kasse->id, 'kontakte'])
+                ->with('success', 'Krankenkasse angelegt - sie bleibt inaktiv, bis die Einrichtung vollständig ist.');
+        });
     }
 
-    public function kontakt(Request $request, int $id)
+    public function show(Request $request, int $id, string $tab = 'stammdaten')
     {
-        GkvKrankenkasse::findOrFail($id);
-        $data = $request->validate([
-            'name' => 'nullable|string|max:150', 'email' => 'nullable|email|max:255', 'telefon' => 'nullable|string|max:50',
-            'rolle' => 'required|in:'.implode(',', array_keys(GkvKassenKontakt::ROLLEN)), 'region' => 'nullable|string|max:100',
-            'notiz' => 'nullable|string|max:500',
+        $kasse = GkvKrankenkasse::with('zustaendig')->findOrFail($id);
+        $user = $request->user();
+        $erlaubt = $this->sichtbareReiter($user);
+        abort_unless(in_array($tab, $erlaubt, true), 403);
+
+        $daten = ['kasse' => $kasse, 'tab' => $tab, 'reiter' => array_intersect_key(self::REITER, array_flip($erlaubt)),
+            'maengel' => GkvKassenBereitschaft::maengel($kasse)];
+
+        $daten += match ($tab) {
+            'kontakte' => ['kontakte' => GkvKassenKontakt::where('krankenkasse_id', $id)->orderByDesc('aktiv')->orderBy('rolle')->orderBy('name')->get(),
+                'bearbeiten' => $request->integer('kontakt') ?: null],
+            'vermittler' => ['vermittlerId' => $kasse->vermittlerId(),
+                'idVerlauf' => GkvAenderung::with('user')->where('krankenkasse_id', $id)->where('bereich', 'vermittler_id')->orderByDesc('id')->limit(20)->get(),
+                'antraegeMitId' => GkvAntrag::where('krankenkasse_id', $id)->selectRaw('vermittler_id_used, count(*) as anzahl')->groupBy('vermittler_id_used')->pluck('anzahl', 'vermittler_id_used')],
+            'stammdaten' => ['tarife' => GkvTarif::where('krankenkasse_id', $id)->orderByDesc('aktiv')->orderBy('name')->get()],
+            'formulare' => ['formulare' => GkvFormular::with(['versionen.tests.user', 'versionen.ersteller'])->where('krankenkasse_id', $id)->get()->keyBy('form_type')],
+            'versand' => ['kontakte' => GkvKassenKontakt::where('krankenkasse_id', $id)->where('aktiv', true)->orderBy('rolle')->get(),
+                'mitarbeiter' => User::whereIn('role', ['admin', 'manager', 'support', 'employee'])->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+                'empfaengerAntrag' => $kasse->kontaktFuer('antrag')->email ?? ($kasse->antrag_email ?: null)],
+            'berechtigungen' => ['mitarbeiter' => User::whereIn('role', ['manager', 'support', 'employee'])->where('is_active', true)->orderBy('name')->get(['id', 'name', 'role', 'beschaeftigungsart']),
+                'rechte' => GkvKasseRecht::where('krankenkasse_id', $id)->get()->keyBy('user_id')],
+            'verlauf' => ['eintraege' => GkvAenderung::with('user')->where('krankenkasse_id', $id)
+                ->when($request->query('bereich'), fn ($q, $b) => $q->where('bereich', $b))
+                ->orderByDesc('id')->paginate(50)->withQueryString()],
+            default => [],
+        };
+
+        return view('admin.gkv.kasse', $daten);
+    }
+
+    public function stammdaten(KasseStammdatenRequest $request, int $id)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+        $daten = $request->stammdaten();
+        if ($daten === null) {
+            return back()->withInput()->with('error', 'Die erweiterte Konfiguration ist kein gültiges JSON.');
+        }
+        // config.routing gehoert zum Reiter "E-Mail & Versand" und bleibt hier erhalten
+        if (isset(($kasse->config ?? [])['routing'])) {
+            $daten['config'] = ($daten['config'] ?? []) + ['routing' => $kasse->config['routing']];
+        }
+
+        return $this->mitFehler(function () use ($request, $kasse, $daten) {
+            $this->service->stammdatenSpeichern($kasse, $request->user(), $daten);
+            if ($request->hasFile('logo')) {
+                $this->service->logoSetzen($kasse, $request->user(), $request->file('logo'));
+            }
+
+            return back()->with('success', 'Stammdaten gespeichert.');
+        });
+    }
+
+    public function logoEntfernen(Request $request, int $id)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+
+        return $this->mitFehler(function () use ($request, $kasse) {
+            $this->service->logoEntfernen($kasse, $request->user());
+
+            return back()->with('success', 'Logo entfernt.');
+        });
+    }
+
+    /** Logo ausliefern - liegt bewusst NICHT im oeffentlichen Speicher. */
+    public function logo(int $id)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+        abort_if(! $kasse->logo_pfad || ! Storage::disk('local')->exists($kasse->logo_pfad), 404);
+
+        return response(Storage::disk('local')->get($kasse->logo_pfad), 200, [
+            'Content-Type' => 'image/png',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=3600',
         ]);
-        GkvKassenKontakt::create($data + ['krankenkasse_id' => $id, 'aktiv' => true]);
-
-        return back()->with('success', 'Kontakt angelegt.');
     }
 
-    public function kontaktUmschalten(int $id, int $kontakt)
+    public function aktivieren(Request $request, int $id)
     {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+
+        return $this->mitFehler(function () use ($request, $kasse) {
+            $this->service->aktivieren($kasse, $request->user());
+
+            return back()->with('success', "{$kasse->name} ist aktiv und für neue Anträge wählbar.");
+        });
+    }
+
+    public function deaktivieren(Request $request, int $id)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+        $data = $request->validate(['grund' => 'required|string|max:1000']);
+
+        return $this->mitFehler(function () use ($request, $kasse, $data) {
+            $this->service->deaktivieren($kasse, $request->user(), $data['grund']);
+
+            return back()->with('success', "{$kasse->name} ist deaktiviert. Laufende Anträge bleiben unverändert.");
+        });
+    }
+
+    public function kontaktAnlegen(KontaktRequest $request, int $id)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+
+        return $this->mitFehler(function () use ($request, $kasse) {
+            $this->service->kontaktSpeichern($kasse, $request->user(), $request->validated());
+
+            return back()->with('success', 'Ansprechpartner angelegt.');
+        });
+    }
+
+    public function kontaktAendern(KontaktRequest $request, int $id, int $kontakt)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
         $k = GkvKassenKontakt::where('krankenkasse_id', $id)->findOrFail($kontakt);
-        $k->aktiv = ! $k->aktiv;
-        $k->save();
 
-        return back()->with('success', $k->aktiv ? 'Kontakt aktiviert.' : 'Kontakt deaktiviert.');
+        return $this->mitFehler(function () use ($request, $kasse, $k) {
+            $this->service->kontaktSpeichern($kasse, $request->user(), $request->validated(), $k);
+
+            return redirect()->route('admin.gkv.kasse.show', [$kasse->id, 'kontakte'])->with('success', 'Ansprechpartner gespeichert.');
+        });
     }
 
-    public function vermittlernummer(Request $request, int $id)
+    public function kontaktUmschalten(Request $request, int $id, int $kontakt)
     {
-        GkvKrankenkasse::findOrFail($id);
+        $kasse = GkvKrankenkasse::findOrFail($id);
+        $k = GkvKassenKontakt::where('krankenkasse_id', $id)->findOrFail($kontakt);
+
+        return $this->mitFehler(function () use ($request, $kasse, $k) {
+            $this->service->kontaktUmschalten($kasse, $request->user(), $k);
+
+            return back()->with('success', $k->aktiv ? 'Ansprechpartner aktiviert.' : 'Ansprechpartner deaktiviert.');
+        });
+    }
+
+    public function vermittlerId(Request $request, int $id)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+        $data = $request->validate(['vermittler_id' => 'required|string|max:100', 'grund' => 'nullable|string|max:1000']);
+
+        return $this->mitFehler(function () use ($request, $kasse, $data) {
+            $this->service->vermittlerIdSetzen($kasse, $request->user(), $data['vermittler_id'], $data['grund'] ?? null);
+
+            return back()->with('success', 'Vermittler-ID gespeichert. Neue Anträge verwenden sie, bestehende behalten ihre.');
+        });
+    }
+
+    public function versand(Request $request, int $id)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
         $data = $request->validate([
-            'inhaber_type' => 'required|in:'.implode(',', GkvVermittlernummer::TYPEN),
-            'inhaber_id' => 'nullable|integer|exists:users,id', 'vermittler_id' => 'required|string|max:100',
+            'versandweg' => 'required|in:'.implode(',', GkvKrankenkasse::VERSANDWEGE),
+            'antrag_email' => 'nullable|email|max:190',
+            'portal_url' => 'nullable|url:https|max:255',
+            'zustaendig_user_id' => 'nullable|integer|exists:users,id',
+            'routing' => 'nullable|array',
+            'routing.*' => 'nullable|integer',
         ]);
-        // Eine aktive Nummer je Inhaber: die alte wird deaktiviert, nie ueberschrieben
-        try {
-            $alt = GkvVermittlernummer::where('krankenkasse_id', $id)->where('inhaber_type', $data['inhaber_type'])
-                ->where('inhaber_id', $data['inhaber_type'] === 'firma' ? null : $data['inhaber_id'])->first();
-            if ($alt) {
-                $alt->fill(['vermittler_id' => $data['vermittler_id'], 'aktiv' => true])->save();
-            } else {
-                GkvVermittlernummer::create($data + ['krankenkasse_id' => $id, 'aktiv' => true]);
-            }
-        } catch (\LogicException $e) {
-            return back()->withInput()->with('error', $e->getMessage());
-        }
 
-        return back()->with('success', 'Vermittler-ID gespeichert. Neue Antraege nutzen sie, bestehende behalten ihre.');
-    }
+        return $this->mitFehler(function () use ($request, $kasse, $data) {
+            $routing = (array) ($data['routing'] ?? []);
+            unset($data['routing']);
+            $this->service->versandSpeichern($kasse, $request->user(), $data, $routing);
 
-    public function vermittlernummerUmschalten(int $id, int $nummer)
-    {
-        $n = GkvVermittlernummer::where('krankenkasse_id', $id)->findOrFail($nummer);
-        $n->aktiv = ! $n->aktiv;
-        $n->save();
-
-        return back()->with('success', 'Vermittler-ID '.($n->aktiv ? 'aktiviert' : 'deaktiviert').'.');
+            return back()->with('success', 'Versand-Einstellungen gespeichert.');
+        });
     }
 
     public function rechte(Request $request, int $id)
     {
-        GkvKrankenkasse::findOrFail($id);
-        $eingabe = (array) $request->input('rechte', []);
-        $ids = User::whereIn('role', ['manager', 'support', 'employee'])->pluck('id')->all();
-        foreach ($ids as $uid) {
-            $r = (array) ($eingabe[$uid] ?? []);
-            $werte = ['darf_erstellen' => ! empty($r['erstellen']), 'darf_senden' => ! empty($r['senden']), 'darf_genehmigen' => ! empty($r['genehmigen'])];
-            if (in_array(true, $werte, true)) {
-                GkvKasseRecht::updateOrCreate(['user_id' => $uid, 'krankenkasse_id' => $id], $werte);
-            } else {
-                GkvKasseRecht::where('user_id', $uid)->where('krankenkasse_id', $id)->delete();
-            }
-        }
+        $kasse = GkvKrankenkasse::findOrFail($id);
 
-        return back()->with('success', 'Rechte gespeichert.');
+        return $this->mitFehler(function () use ($request, $kasse) {
+            $this->service->kassenRechteSpeichern($kasse, $request->user(), (array) $request->input('rechte', []));
+
+            return back()->with('success', 'Berechtigungen gespeichert.');
+        });
     }
 
     public function tarif(Request $request, int $id)
     {
-        GkvKrankenkasse::findOrFail($id);
+        $kasse = GkvKrankenkasse::findOrFail($id);
         $data = $request->validate([
             'name' => 'required|string|max:150', 'zusatzbeitrag_prozent' => 'nullable|numeric|min:0|max:10',
             'gueltig_ab' => 'nullable|date', 'gueltig_bis' => 'nullable|date|after_or_equal:gueltig_ab',
         ]);
-        GkvTarif::create($data + ['krankenkasse_id' => $id, 'aktiv' => true]);
+        $t = GkvTarif::create($data + ['krankenkasse_id' => $id, 'aktiv' => true]);
+        $this->service->log($kasse, $request->user(), 'stammdaten', 'tarif_angelegt', null, $data, null, $t->id);
 
         return back()->with('success', 'Tarif angelegt.');
     }
 
-    public function tarifUmschalten(int $id, int $tarif)
+    public function tarifUmschalten(Request $request, int $id, int $tarif)
     {
+        $kasse = GkvKrankenkasse::findOrFail($id);
         $t = GkvTarif::where('krankenkasse_id', $id)->findOrFail($tarif);
         $t->aktiv = ! $t->aktiv;
         $t->save();
+        $this->service->log($kasse, $request->user(), 'stammdaten', $t->aktiv ? 'tarif_aktiviert' : 'tarif_deaktiviert', null, ['tarif' => $t->name], null, $t->id);
 
         return back()->with('success', 'Tarif '.($t->aktiv ? 'aktiviert' : 'deaktiviert').'.');
     }
 
-    public function formularVersion(Request $request, int $id, GkvFormularService $service)
+    /** @return list<string> */
+    private function sichtbareReiter(User $user): array
     {
-        $kasse = GkvKrankenkasse::findOrFail($id);
-        $data = $request->validate([
-            'bezeichnung' => 'required|string|max:150', 'form_type' => 'nullable|string|max:40|alpha_dash',
-            'pdf' => 'required|file|mimes:pdf|max:20480', 'pdf_typ' => 'required|in:acroform,flach,scan',
-            'field_mapping' => 'required|string|max:100000', 'version_date' => 'nullable|date', 'notiz' => 'nullable|string|max:500',
-        ]);
-        $mapping = json_decode($data['field_mapping'], true);
-        if (! is_array($mapping)) {
-            return back()->withInput()->with('error', 'Das Feld-Mapping ist kein gueltiges JSON.');
+        $r = ['stammdaten', 'kontakte', 'vermittler', 'formulare', 'versand'];
+        if ($user->role === 'admin') {
+            $r[] = 'berechtigungen';
         }
+        if ($user->can('gkv.manage_companies') || $user->can('gkv.manage_vermittler_id')) {
+            $r[] = 'verlauf';
+        }
+
+        return $r;
+    }
+
+    private function mitFehler(Closure $aktion): mixed
+    {
         try {
-            $formular = $service->formular($kasse, ($data['form_type'] ?? null) ?: 'mitgliedsantrag', $data['bezeichnung'], $request->user());
-            $v = $service->neueVersion($formular, (string) file_get_contents($request->file('pdf')->getRealPath()), $mapping,
-                $data['pdf_typ'], $request->user(), $data['notiz'] ?? null, $data['version_date'] ?? null);
+            return $aktion();
         } catch (GkvFehler $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
-
-        return back()->with('success', 'Fassung v'.$v->version_nr.' gespeichert. Vor dem Aktivieren: Probelauf herunterladen und Test erfassen.');
-    }
-
-    public function probelauf(Request $request, int $id, int $version, GkvFormularService $service)
-    {
-        $v = $this->version($id, $version);
-        try {
-            $r = $service->probelauf($v);
-        } catch (GkvFehler $e) {
-            return back()->with('error', $e->getMessage());
-        }
-        Cache::put('gkv-probelauf-leer:'.$v->id.':'.$request->user()->id, $r['leere_felder'], now()->addHour());
-
-        return response($r['pdf'], 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="Probelauf-v'.$v->version_nr.'.pdf"',
-            'Cache-Control' => 'no-store, private',
-        ]);
-    }
-
-    public function test(Request $request, int $id, int $version, GkvFormularService $service)
-    {
-        $v = $this->version($id, $version);
-        $data = $request->validate(['ergebnis' => 'required|in:ok,fehler', 'notiz' => 'nullable|string|max:2000']);
-        try {
-            $service->testErfassen($v, $request->user(), $data['ergebnis'], $data['notiz'] ?? null,
-                (array) Cache::get('gkv-probelauf-leer:'.$v->id.':'.$request->user()->id, []));
-        } catch (GkvFehler $e) {
-            return back()->with('error', $e->getMessage());
-        }
-
-        return back()->with('success', 'Testergebnis erfasst.');
-    }
-
-    public function aktivieren(Request $request, int $id, int $version, GkvFormularService $service)
-    {
-        $v = $this->version($id, $version);
-        try {
-            $service->aktivieren($v, $request->user());
-        } catch (GkvFehler $e) {
-            return back()->with('error', $e->getMessage());
-        }
-
-        return back()->with('success', 'Fassung v'.$v->version_nr.' ist aktiv - gilt fuer NEUE Antraege.');
-    }
-
-    private function version(int $kasseId, int $versionId): GkvFormularVersion
-    {
-        $v = GkvFormularVersion::with('formular')->findOrFail($versionId);
-        abort_unless((int) $v->formular->krankenkasse_id === $kasseId, 404);
-
-        return $v;
     }
 }
