@@ -103,10 +103,14 @@ class GkvPartnerController extends Controller
         $antrag->load(['krankenkasse:id,name,versandweg,config', 'dokumente.dokument']);
         $user = $request->user();
         KundenZugriff::protokolliere($user, $antrag->customer_id, 'view', $antrag->id);
-        $pruefung = GkvAntragPruefung::fuer($antrag);
-        $anhaenge = collect($pruefung['anhaenge'])->filter(fn ($z) => (int) $z['anhang']->hinzugefuegt_von === (int) $user->id)->values();
+        // Vorgangsberechtigung: nur die EIGENEN Uploads zaehlen (auch fuer
+        // "was fehlt") - intern ergaenzte Unterlagen bleiben unsichtbar.
+        $pruefung = GkvAntragPruefung::fuer($antrag, (int) $user->id);
+        $anhaenge = collect($pruefung['anhaenge']);
+        // Nur ausdruecklich an den Erfasser gerichtete Rueckmeldungen
+        $rueckmeldungen = $antrag->verlauf()->where('fuer_erfasser', true)->orderByDesc('id')->get(['created_at', 'notiz']);
 
-        return view('partner.gkv_antrag', compact('partner', 'antrag', 'pruefung', 'anhaenge'));
+        return view('partner.gkv_antrag', compact('partner', 'antrag', 'pruefung', 'anhaenge', 'rueckmeldungen'));
     }
 
     public function hochladen(Request $request, string $uuid, GkvDokumentService $service)

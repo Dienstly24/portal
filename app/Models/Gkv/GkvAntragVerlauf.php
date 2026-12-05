@@ -12,7 +12,19 @@ class GkvAntragVerlauf extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['antrag_id', 'user_id', 'aktion', 'von_status', 'zu_status', 'notiz'];
+    protected $fillable = ['antrag_id', 'user_id', 'aktion', 'von_status', 'zu_status', 'notiz', 'fuer_erfasser'];
+
+    protected $casts = ['fuer_erfasser' => 'boolean'];
+
+    /**
+     * Darf ein Leser OHNE Akteneinsicht den Text dieser Zeile sehen?
+     * Nur ausdrueckliche Rueckmeldungen an den Erfasser und eigene Eintraege -
+     * interne Notizen (Pruefung, Zuordnung, Postfach) bleiben intern.
+     */
+    public function notizFuerErfasser(int $leserId): ?string
+    {
+        return $this->fuer_erfasser || (int) $this->user_id === $leserId ? $this->notiz : null;
+    }
 
     protected static function booted(): void
     {

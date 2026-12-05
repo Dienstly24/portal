@@ -1330,7 +1330,7 @@ Route::middleware(['auth', 'role:admin,manager,support,employee', 'can:gkv.view'
     Route::get('/antraege', [GkvAntragController::class, 'index'])->name('index');
     Route::middleware('can:gkv.create_application')->group(function () {
         Route::get('/antraege/neu', [GkvAntragController::class, 'create'])->name('create');
-        Route::post('/antraege', [GkvAntragController::class, 'store'])->name('store');
+        Route::post('/antraege', [GkvAntragController::class, 'store'])->middleware('throttle:gkv-erfassung')->name('store');
     });
 
     Route::middleware('can:gkv.manage_postfach')->group(function () {
@@ -1411,6 +1411,7 @@ Route::middleware(['auth', 'role:admin,manager,support,employee', 'can:gkv.view'
             Route::post('/unterlagen/{anhang}/pruefen', [GkvAntragController::class, 'unterlagePruefen'])->name('unterlagen.pruefen')->whereNumber('anhang');
             Route::post('/unterlagen/{anhang}/entfernen', [GkvAntragController::class, 'unterlageEntfernen'])->name('unterlagen.entfernen')->whereNumber('anhang');
             Route::post('/unterlagen/{anhang}/uebernehmen', [GkvAntragController::class, 'unterlageUebernehmen'])->name('unterlagen.uebernehmen')->whereNumber('anhang');
+            Route::post('/rueckmeldung', [GkvAntragController::class, 'rueckmeldung'])->name('rueckmeldung');
         });
     });
 
@@ -1430,8 +1431,8 @@ Route::get('/gkv/anhaenge/{anhang}', [GkvDownloadController::class, 'anhang'])
 // Partnerportal: Seite + JSON-Endpunkte (nur eigene Kunden, nur UUIDs)
 Route::middleware(['auth', 'role:partner'])->prefix('partner/gkv')->name('partner.gkv')->group(function () {
     Route::get('/', [GkvPartnerController::class, 'index']);
-    Route::post('/', [GkvPartnerController::class, 'store'])->name('.store');
-    Route::post('/erfassen', [GkvPartnerController::class, 'erfassen'])->name('.erfassen');
+    Route::post('/', [GkvPartnerController::class, 'store'])->middleware('throttle:gkv-erfassung')->name('.store');
+    Route::post('/erfassen', [GkvPartnerController::class, 'erfassen'])->middleware('throttle:gkv-erfassung')->name('.erfassen');
     Route::get('/antrag/{uuid}', [GkvPartnerController::class, 'show'])->whereUuid('uuid')->name('.show');
     Route::post('/antrag/{uuid}/unterlagen', [GkvPartnerController::class, 'hochladen'])->whereUuid('uuid')->name('.unterlagen');
 });
@@ -1439,7 +1440,7 @@ Route::middleware(['auth', 'role:partner', GkvApiUeberwachung::class])->prefix('
     Route::get('/kassen', [GkvPartnerApiController::class, 'kassen'])->name('kassen');
     Route::get('/kunden', [GkvPartnerApiController::class, 'kunden'])->name('kunden');
     Route::get('/kunden/{uuid}', [GkvPartnerApiController::class, 'kunde'])->name('kunde');
-    Route::post('/antraege', [GkvPartnerApiController::class, 'antragAnlegen'])->name('antraege.store');
+    Route::post('/antraege', [GkvPartnerApiController::class, 'antragAnlegen'])->middleware('throttle:gkv-erfassung')->name('antraege.store');
     Route::get('/antraege/{uuid}', [GkvPartnerApiController::class, 'antrag'])->name('antrag');
     Route::get('/dokumente/{uuid}/download', [GkvPartnerApiController::class, 'download'])->name('download');
 });

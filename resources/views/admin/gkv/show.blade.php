@@ -126,7 +126,8 @@
                     <td class="muted" style="font-size:12px;">{{ implode(' · ', $z['warnungen']) }}</td>
                     <td>
                         @if(in_array($antrag->status, \App\Services\Gkv\GkvDokumentService::AENDERBAR_IN, true))
-                        <details><summary style="cursor:pointer;">Prüfen</summary>
+                        <details><summary style="cursor:pointer;">{{ $akteSichtbar ? 'Prüfen' : 'Bearbeiten' }}</summary>
+                            @if($akteSichtbar)
                             <form method="POST" action="{{ route('admin.gkv.unterlagen.pruefen', [$antrag->uuid, $an->id]) }}" style="margin-top:6px;display:grid;gap:6px;min-width:240px;">
                                 @csrf
                                 <select class="eingabe eingabe-sm" name="dokumenttyp"><option value="">Typ wählen …</option>@foreach(\App\Services\Gkv\GkvUnterlagen::TYPEN as $tk => $tl)<option value="{{ $tk }}" @selected($an->dokumenttyp === $tk)>{{ $tl }}</option>@endforeach</select>
@@ -138,6 +139,7 @@
                                     <button class="btn btn-ghost btn-sm" name="status" value="abgelehnt" type="submit">Ablehnen</button>
                                 </div>
                             </form>
+                            @endif
                             <form method="POST" action="{{ route('admin.gkv.unterlagen.entfernen', [$antrag->uuid, $an->id]) }}" style="margin-top:6px;">@csrf
                                 <button class="btn btn-ghost btn-sm" type="submit" data-confirm="Anhang vom Antrag entfernen? Das Dokument bleibt in der Kundenakte.">Vom Antrag entfernen</button>
                             </form>
@@ -168,7 +170,7 @@
                 <tr><td colspan="5" class="muted">Noch keine Unterlagen.</td></tr>
             @endforelse
         </table>
-        @if($fremdeAnhaenge > 0)<p class="muted" style="font-size:12px;">Weitere {{ $fremdeAnhaenge }} Unterlage(n) wurden vom Innendienst ergänzt.</p>@endif
+        @unless($akteSichtbar)<p class="muted" style="font-size:12px;">Sie sehen hier Ihre eigenen Uploads. Die Prüfung der Unterlagen übernimmt der Innendienst von Dienstly24.</p>@endunless
 
         @if(in_array($antrag->status, \App\Services\Gkv\GkvDokumentService::AENDERBAR_IN, true))
         @can('gkv.edit_application')
@@ -220,10 +222,11 @@
         <div class="muted" style="font-size:12px;margin-top:8px;">Empfänger: {{ $empfaenger ?? 'keine Antrags-Adresse hinterlegt' }} · Versandweg: {{ $antrag->krankenkasse?->versandweg }}</div>
     </div>
 
+    @if($akteSichtbar)
     <div class="card">
         <h3 style="margin-top:0;">Nachrichten (Kassen-Postfach)</h3>
         <p class="muted" style="font-size:12px;">Eingehende Mails ändern NIE den Status. Antworten schreibt und sendet ein Mensch.</p>
-        @forelse($antrag->nachrichten as $n)
+        @forelse($nachrichten as $n)
             <div class="item-row" style="padding:8px 0;border-bottom:1px solid var(--line);">
                 <strong>{{ $n->richtung === 'eingehend' ? '⬅ Eingang' : '➡ Ausgang' }}</strong>
                 <span class="muted">{{ $n->created_at?->lokal()->format('d.m.Y H:i') }} · {{ $n->zuordnung }}</span>
@@ -251,6 +254,7 @@
         </details>
         @endif
     </div>
+    @endif
 </div>
 
 <div>
@@ -297,14 +301,28 @@
     </div>
     @endif
 
+    @if($akteSichtbar)
+    @can('gkv.edit_application')
+    <div class="card">
+        <h3 style="margin-top:0;">Rückmeldung an den Erfasser</h3>
+        <p class="muted" style="font-size:12px;">Nur dieser Text erscheint beim Erfasser (Mitarbeiter ohne Akteneinsicht bzw. Partner). Interne Notizen und Verlaufseinträge bleiben intern - keine Bestandsdaten oder Hinweise auf frühere Vorgänge hineinschreiben.</p>
+        <form method="POST" action="{{ route('admin.gkv.rueckmeldung', $antrag->uuid) }}">
+            @csrf
+            <div class="field"><textarea name="text" rows="3" maxlength="2000" required placeholder="z. B. Bitte die Rückseite des Ausweises nachreichen."></textarea></div>
+            <button class="btn btn-ghost btn-sm" type="submit">Rückmeldung speichern</button>
+        </form>
+    </div>
+    @endcan
+    @endif
+
     <div class="card">
         <h3 style="margin-top:0;">Verlauf</h3>
-        @foreach($antrag->verlauf->reverse() as $v)
-            <div style="font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);">
-                <span class="muted">{{ $v->created_at?->lokal()->format('d.m.Y H:i') }}</span>
-                <strong>{{ $v->aktion }}</strong>
-                @if($v->zu_status) {{ $v->von_status ?? '–' }} → {{ $v->zu_status }} @endif
-                @if($v->notiz)<div class="muted">{{ $v->notiz }}</div>@endif
+        @foreach($verlauf as $v)
+            <div style="font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);@if($v['rueckmeldung'])border-left:3px solid var(--status-info);padding-inline-start:8px;@endif">
+                <span class="muted">{{ $v['at']?->lokal()->format('d.m.Y H:i') }}</span>
+                <strong>{{ $v['rueckmeldung'] ? 'Rückmeldung' : $v['aktion'] }}</strong>
+                @if($v['zu']) {{ $v['von'] ?? '–' }} → {{ $v['zu'] }} @endif
+                @if($v['notiz'])<div class="muted">{{ $v['notiz'] }}</div>@endif
             </div>
         @endforeach
     </div>

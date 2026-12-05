@@ -198,8 +198,13 @@ class GkvKundenerfassungTest extends TestCase
 
         // hochgeladen != geprueft: Pruefliste bleibt offen
         $this->assertFalse(GkvAntragPruefung::fuer($antrag->fresh())['vollstaendig']);
+        // Die Pruefung ist ein INTERNER Schritt (Folgeauftrag zu PR 456): der
+        // Erfasser ohne Akteneinsicht bestaetigt seine Uploads nie selbst.
+        $this->actingAs($ma)->post(route('admin.gkv.unterlagen.pruefen', [$antrag->uuid, $anhaenge->first()->id]), ['status' => 'geprueft', 'dokumenttyp' => 'ausweis', 'mitsenden' => 1])
+            ->assertSessionHas('error', 'Unterlagen prüft der Innendienst.');
+        $innendienst = User::factory()->create(['role' => 'admin']);
         foreach ($anhaenge as $an) {
-            $this->actingAs($ma)->post(route('admin.gkv.unterlagen.pruefen', [$antrag->uuid, $an->id]), ['status' => 'geprueft', 'dokumenttyp' => 'ausweis', 'mitsenden' => 1, 'gueltig_bis' => now()->addYears(3)->format('Y-m-d')])
+            $this->actingAs($innendienst)->post(route('admin.gkv.unterlagen.pruefen', [$antrag->uuid, $an->id]), ['status' => 'geprueft', 'dokumenttyp' => 'ausweis', 'mitsenden' => 1, 'gueltig_bis' => now()->addYears(3)->format('Y-m-d')])
                 ->assertSessionHas('success');
         }
         $p = GkvAntragPruefung::fuer($antrag->fresh());
@@ -258,8 +263,9 @@ class GkvKundenerfassungTest extends TestCase
         $this->assertCount(2, $anhaenge);
         // ungeprueft -> weiterhin gesperrt
         $this->expectsGkvFehler(fn () => $svc->statusWechseln($antrag->fresh(), 'genehmigt', $ma));
+        // Pruefen: Innendienst mit Akteneinsicht (nicht der Erfasser)
         foreach ($anhaenge as $an) {
-            app(GkvDokumentService::class)->pruefen($antrag->fresh(), $ma, $an->id, ['status' => 'geprueft', 'dokumenttyp' => 'ausweis', 'mitsenden' => true]);
+            app(GkvDokumentService::class)->pruefen($antrag->fresh(), $admin, $an->id, ['status' => 'geprueft', 'dokumenttyp' => 'ausweis', 'mitsenden' => true]);
         }
         $antrag = $svc->statusWechseln($antrag->fresh(), 'genehmigt', $ma);
         Mail::assertNothingSent(); // Freigabe allein sendet nichts

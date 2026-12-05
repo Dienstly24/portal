@@ -384,6 +384,7 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - M `Gkv\GkvKundenzuordnung`, `GkvAntragDokument` (neu); `GkvAntrag` (`erfassung`), `Document` (`nachweis_typ`, `gueltig_bis`); Recht `gkv.manage_kundenzuordnung`
 - Views `admin/gkv/create`, `show`, `zuordnungen`, `_person_felder`, `kasse/versand`; `partner/gkv`, `partner/gkv_antrag`; Doku `docs/GKV_KUNDENERFASSUNG.md`
 - Tests `GkvKundenerfassungTest` · Status **ACTIVE** nach Merge
+- Folgeauftrag nach PR 456: Vorgangsberechtigung ohne Akteneinsicht (eigene Uploads, Status, Rueckmeldungen `gkv_antrag_verlauf.fuer_erfasser`, Route `admin.gkv.rueckmeldung`), Anti-Enumeration (Mindestdauer, `throttle:gkv-erfassung`, Alarm `verdeckte_treffer`), `Cache::lock` gegen gleichzeitige Doppelerfassung, abgelaufene Dokumente nie wieder gueltig · Tests `GkvVorgangsberechtigungTest`, `GkvParallelErfassungMysqlTest`
 
 ## J. Entfernt / tot
 

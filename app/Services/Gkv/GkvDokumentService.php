@@ -76,8 +76,12 @@ class GkvDokumentService
                 // ablegen. Ohne Akteneinsicht nur gegen die EIGENEN Uploads:
                 // sonst verriete Name/Datum der gefundenen Datei, dass die
                 // Person schon Unterlagen bei uns hat (Abschnitt 29).
+                // Seit dem Folgeauftrag zu PR 456 zusaetzlich nur Dateien, die er
+                // an DIESEM Antrag selbst angehaengt hatte: ein Treffer aus einem
+                // frueheren Vorgang verriete die interne Zuordnung zum Bestand.
                 $doc = Document::where('customer_id', $antrag->customer_id)->where('content_hash', $hash)
-                    ->when(! $antrag->kundenakteSichtbarFuer($user), fn ($q) => $q->where('uploaded_by', $user->id))
+                    ->when(! $antrag->kundenakteSichtbarFuer($user), fn ($q) => $q->where('uploaded_by', $user->id)
+                        ->whereIn('id', $this->eigeneAnhangDokumente($antrag, $user)))
                     ->first();
                 if (! $doc) {
                     $id = (string) Str::uuid();
@@ -129,10 +133,20 @@ class GkvDokumentService
             ->where(fn ($w) => $w->whereNull('ai_source')->orWhere('ai_source', '!=', 'gkv'))
             ->orderByDesc('created_at')->limit(100);
         if (! $antrag->kundenakteSichtbarFuer($user)) {
-            $q->where('uploaded_by', $user->id);
+            // Ohne Akteneinsicht: nur Dateien, die er an DIESEM Antrag selbst
+            // angehaengt (und wieder entfernt) hat - nie Unterlagen aus
+            // anderen Vorgaengen derselben (intern erkannten) Person.
+            $q->where('uploaded_by', $user->id)->whereIn('id', $this->eigeneAnhangDokumente($antrag, $user));
         }
 
         return $q->get();
+    }
+
+    /** @return list<string> Dokument-IDs, die der Nutzer an diesem Antrag angehaengt hat */
+    private function eigeneAnhangDokumente(GkvAntrag $antrag, User $user): array
+    {
+        return GkvAntragDokument::where('antrag_id', $antrag->id)->where('hinzugefuegt_von', $user->id)
+            ->pluck('document_id')->map(fn ($id) => (string) $id)->all();
     }
 
     /**
@@ -191,7 +205,13 @@ class GkvDokumentService
         if (! $user->isStaff() || ! GkvBerechtigung::darf($user, 'gkv.edit_application')) {
             throw new GkvFehler('Unterlagen prüfen darf nur ein Mitarbeiter mit dem Recht „Anträge bearbeiten".');
         }
-        $a = $this->anhang($antrag, $anhangId);
+        // Die Pruefung ist ein INTERNER Schritt (sie schreibt Typ und Ablauf an
+        // das Dokument der Kundenakte): nur mit Akteneinsicht. Der Erfasser
+        // bestaetigt nie seine eigenen Uploads.
+        if (! $antrag->kundenakteSichtbarFuer($user)) {
+            throw new GkvFehler('Unterlagen prüft der Innendienst.');
+        }
+        $a = $this->anhang($antrag, $anhangId, $user);
         if (! isset(GkvAntragDokument::STATUS[$d['status']])) {
             throw new GkvFehler('Unbekannter Prüfstatus.');
         }
@@ -200,10 +220,18 @@ class GkvDokumentService
             throw new GkvFehler('Vor dem Bestätigen bitte den Unterlagentyp wählen.');
         }
         $bis = ($d['gueltig_bis'] ?? null) ?: null;
+        $heute = now()->startOfDay();
+        $gespeichert = $a->dokument?->gueltig_bis?->copy()->startOfDay();
+        // Die URSPRUENGLICHE Gueltigkeit gilt: ein bereits als abgelaufen
+        // vermerktes Dokument wird weder durch ein neues Datum noch durch
+        // erneutes Zuordnen wieder gueltig - es braucht ein aktuelles Dokument.
+        if ($gespeichert !== null && $heute->gt($gespeichert) && $bis !== null && Carbon::parse($bis)->startOfDay()->gt($gespeichert)) {
+            throw new GkvFehler('Ein abgelaufenes Dokument wird durch ein neues Datum nicht wieder gültig - bitte ein aktuelles hochladen.');
+        }
         // Ohne neue Angabe gilt das gespeicherte Ablaufdatum - ein
         // wiederverwendeter, abgelaufener Nachweis wird nie "geprueft".
-        $wirksam = $bis ?? $a->dokument?->gueltig_bis?->format('Y-m-d');
-        if ($d['status'] === 'geprueft' && $wirksam && now()->startOfDay()->gt($wirksam)) {
+        $wirksam = $bis ?? $gespeichert?->format('Y-m-d');
+        if ($d['status'] === 'geprueft' && $wirksam && $heute->gt($wirksam)) {
             throw new GkvFehler('Das Dokument ist abgelaufen - bitte ein aktuelles hochladen.');
         }
 
@@ -236,7 +264,7 @@ class GkvDokumentService
     public function entfernen(GkvAntrag $antrag, User $user, int $anhangId): void
     {
         $this->darfAendern($antrag, $user);
-        $a = $this->anhang($antrag, $anhangId);
+        $a = $this->anhang($antrag, $anhangId, $user);
         $a->entfernt_at = now();
         $a->entfernt_von = $user->id;
         $a->save();
@@ -283,7 +311,7 @@ class GkvDokumentService
         if ($antrag->status !== 'entwurf') {
             throw new GkvFehler('Angaben sind nur im Entwurf änderbar.');
         }
-        $a = $this->anhang($antrag, $anhangId);
+        $a = $this->anhang($antrag, $anhangId, $user);
         $erfassung = (array) ($antrag->erfassung ?? []);
         $n = 0;
         foreach (self::vergleich($antrag, $a->dokument) as $z) {
@@ -330,10 +358,21 @@ class GkvDokumentService
         ]);
     }
 
-    private function anhang(GkvAntrag $antrag, int $id): GkvAntragDokument
+    /**
+     * Ein Anhang dieses Antrags. Ohne Akteneinsicht NUR die eigenen: ein vom
+     * Innendienst ergaenzter Nachweis aus der Kundenakte darf weder
+     * uebernommen (seine erkannten Werte waeren Bestandsdaten), noch
+     * geprueft oder entfernt werden - gleiche Meldung wie "gibt es nicht".
+     */
+    private function anhang(GkvAntrag $antrag, int $id, ?User $user = null): GkvAntragDokument
     {
-        $a = GkvAntragDokument::with('dokument')->where('antrag_id', $antrag->id)->whereKey($id)->whereNull('entfernt_at')->first();
+        $a = GkvAntragDokument::with('dokument')->where('antrag_id', $antrag->id)->whereKey($id)->whereNull('entfernt_at')
+            ->when($user !== null && ! $antrag->kundenakteSichtbarFuer($user), fn ($q) => $q->where('hinzugefuegt_von', $user->id))
+            ->first();
         if (! $a || ! $a->dokument) {
+            if ($user !== null) {
+                KundenZugriff::protokolliere($user, null, 'fremdzugriff', $antrag->id);
+            }
             throw new GkvFehler('Anhang nicht gefunden.');
         }
 

@@ -250,11 +250,29 @@ class GkvAntragService
         return $praefix.str_pad((string) $nr, 5, '0', STR_PAD_LEFT);
     }
 
-    public function verlauf(GkvAntrag $antrag, ?User $user, string $aktion, ?string $von, ?string $zu, ?string $notiz = null): void
+    public function verlauf(GkvAntrag $antrag, ?User $user, string $aktion, ?string $von, ?string $zu, ?string $notiz = null, bool $fuerErfasser = false): void
     {
         GkvAntragVerlauf::create([
             'antrag_id' => $antrag->id, 'user_id' => $user?->id, 'aktion' => $aktion,
-            'von_status' => $von, 'zu_status' => $zu, 'notiz' => $notiz,
+            'von_status' => $von, 'zu_status' => $zu, 'notiz' => $notiz, 'fuer_erfasser' => $fuerErfasser,
         ]);
+    }
+
+    /**
+     * Rueckmeldung an den ERFASSER (Vorgangsberechtigung): nur wer die
+     * Kundenakte sehen darf, schreibt sie - er entscheidet, was der Erfasser
+     * erfaehrt. Der Text erscheint beim Erfasser (Beraterwelt und
+     * Partnerportal); interne Notizen bleiben dort unsichtbar.
+     */
+    public function rueckmeldung(GkvAntrag $antrag, User $user, string $text): void
+    {
+        if (! $antrag->kundenakteSichtbarFuer($user) || ! GkvBerechtigung::darf($user, 'gkv.edit_application')) {
+            throw new GkvFehler('Keine Berechtigung für diesen Antrag.');
+        }
+        $text = trim($text);
+        if ($text === '') {
+            throw new GkvFehler('Bitte eine Rückmeldung eingeben.');
+        }
+        $this->verlauf($antrag, $user, 'rueckmeldung', null, null, mb_substr($text, 0, 2000), true);
     }
 }

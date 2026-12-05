@@ -71,7 +71,7 @@ Regeln fuer jede Schemaaenderung: siehe Abschnitt "Aenderungsregeln" unten.
 | `gkv_tarife` | Tarife je Kasse (restrictOnDelete) |
 | `gkv_vermittlernummern` | Vermittler-ID je Kasse - seit 05.12.2026 nur noch `inhaber_type` firma (neue persoenliche Zeilen gesperrt, Altzeilen ungenutzt), `inhaber_id` = users.id; UNIQUE ueber `link_key` (NULL-Regel 3) |
 | `gkv_antraege` | Antrag (uuid, `vorgangsnummer` GKV-JJJJ-NNNNN, `customer_id` UUID cascade, `created_by`/`assigned_to`/`approved_by`, `partner_id` UUID, `vermittler_id_used` EINGEFROREN, `status` 10 Werte, `antrag_daten` verschluesselt, `pdf_dokument_id` -> documents statt BLOB) |
-| `gkv_antrag_verlauf`, `gkv_antrag_zuweisungen` | append-only (Modell-Guard, nur `created_at`) |
+| `gkv_antrag_verlauf`, `gkv_antrag_zuweisungen` | append-only (Modell-Guard, nur `created_at`); Verlauf seit `2026_12_09_110000` mit `fuer_erfasser` (true = Rueckmeldung an den Erfasser, sonst intern) |
 | `kunden_zugriffslog` | append-only Kundenschutz-Protokoll (view, download, fremdzugriff, anlegen ...), customer_id nullOnDelete |
 | `gkv_kassen_kontakte` | Kontakte je Kasse, `rolle` antragseingang/rueckfragen/kundenservice |
 | `gkv_kasse_rechte` | Recht je Mitarbeiter+Kasse: `darf_erstellen`/`darf_senden`/`darf_genehmigen` (UNIQUE user+kasse) |

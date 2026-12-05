@@ -731,6 +731,20 @@ class AppServiceProvider extends ServiceProvider
     private function registerRateLimiters(): void
     {
         // Registrierung und "Bestaetigung erneut senden".
+        // GKV-Erfassung (Folgeauftrag zu PR 456): je KONTO gedeckelt - wer
+        // den Kundenstamm durch Serien-Erfassungen abtasten will, wird
+        // gebremst. Gleiche Grenze fuer jedes Ergebnis (neu/bekannt).
+        RateLimiter::for('gkv-erfassung', function ($request) {
+            // Die Routen liegen hinter "auth" - ohne Konto (nie erwartet) zaehlt die IP
+            $konto = $request->user();
+            $wer = 'gkv-erf:'.($konto ? (string) $konto->getAuthIdentifier() : (string) $request->ip());
+
+            return [
+                Limit::perMinute(max(1, (int) config('dienstly24.gkv_erfassung.pro_minute', 6)))->by($wer.':m'),
+                Limit::perHour(max(1, (int) config('dienstly24.gkv_erfassung.pro_stunde', 40)))->by($wer.':h'),
+            ];
+        });
+
         RateLimiter::for('registrierung', function ($request) {
             return [
                 Limit::perMinutes(10, 5)
