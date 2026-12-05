@@ -214,8 +214,13 @@ class GkvZentraleTest extends TestCase
         $this->assertSame('antrag@kasse.example', $e->alt['email']);
         $this->assertSame('neu@kasse.example', $e->neu['email']);
 
+        // Spezifikation 05.12.2026: Mobil und Fax zaehlen jetzt ebenfalls als
+        // Kontaktweg - die EINE Meldung "mindestens ein Weg" haengt an `email`.
+        // Ohne jeden Weg bleibt es abgelehnt; nur Mobil genuegt.
         $this->actingAs($this->admin)->post(route('admin.gkv.kasse.kontakt', $kasse->id), ['rolle' => 'allgemein'])
-            ->assertSessionHasErrors(['email', 'telefon']);
+            ->assertSessionHasErrors(['email']);
+        $this->actingAs($this->admin)->post(route('admin.gkv.kasse.kontakt', $kasse->id), ['rolle' => 'allgemein', 'mobil' => '0170 123'])
+            ->assertSessionHasNoErrors();
     }
 
     // ---------------------------------------------------------- Formulare

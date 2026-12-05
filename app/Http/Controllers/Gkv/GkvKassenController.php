@@ -7,6 +7,7 @@ use App\Http\Requests\Gkv\KasseStammdatenRequest;
 use App\Http\Requests\Gkv\KontaktRequest;
 use App\Models\Gkv\GkvAenderung;
 use App\Models\Gkv\GkvAntrag;
+use App\Models\Gkv\GkvDokumentFund;
 use App\Models\Gkv\GkvFormular;
 use App\Models\Gkv\GkvKassenKontakt;
 use App\Models\Gkv\GkvKasseRecht;
@@ -14,8 +15,10 @@ use App\Models\Gkv\GkvKrankenkasse;
 use App\Models\Gkv\GkvTarif;
 use App\Models\User;
 use App\Services\Gkv\GkvFehler;
+use App\Services\Gkv\GkvKassenAutomatik;
 use App\Services\Gkv\GkvKassenBereitschaft;
 use App\Services\Gkv\GkvKassenService;
+use App\Services\Gkv\GkvStammdatenAbgleich;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -65,12 +68,15 @@ class GkvKassenController extends Controller
                 ->orWhere('kurzname', 'like', '%'.addcslashes($suche, '%_\\').'%')))
             ->when($filter === 'aktiv', fn ($q) => $q->where('aktiv', true))
             ->when($filter === 'inaktiv', fn ($q) => $q->where('aktiv', false))
+            ->when($filter === 'automatik', fn ($q) => $q->where('auto_abgleich', true))
             ->withCount(['kontakte as kontakte_aktiv' => fn ($q) => $q->where('aktiv', true)])
-            ->orderByDesc('aktiv')->orderBy('name')->get();
+            ->orderByDesc('aktiv')->orderByDesc('auto_abgleich')->orderBy('name')->get();
         $maengel = $kassen->mapWithKeys(fn ($k) => [$k->id => GkvKassenBereitschaft::maengel($k)]);
         $schritte = $kassen->mapWithKeys(fn ($k) => [$k->id => GkvKassenBereitschaft::schritte($k)]);
+        // Statusanzeige nur fuer Kassen mit automatischer Beschaffung (Spezifikation Abschnitt 11)
+        $dokumente = $kassen->where('auto_abgleich', true)->mapWithKeys(fn ($k) => [$k->id => GkvKassenAutomatik::dokumentStatus($k)]);
 
-        return view('admin.gkv.kassen', compact('kassen', 'maengel', 'schritte', 'suche', 'filter'));
+        return view('admin.gkv.kassen', compact('kassen', 'maengel', 'schritte', 'dokumente', 'suche', 'filter'));
     }
 
     public function create()
@@ -122,8 +128,9 @@ class GkvKassenController extends Controller
             'vermittler' => ['vermittlerId' => $kasse->vermittlerId(),
                 'idVerlauf' => GkvAenderung::with('user')->where('krankenkasse_id', $id)->where('bereich', 'vermittler_id')->orderByDesc('id')->limit(20)->get(),
                 'antraegeMitId' => GkvAntrag::where('krankenkasse_id', $id)->selectRaw('vermittler_id_used, count(*) as anzahl')->groupBy('vermittler_id_used')->pluck('anzahl', 'vermittler_id_used')],
-            'stammdaten' => ['tarife' => GkvTarif::where('krankenkasse_id', $id)->orderByDesc('aktiv')->orderBy('name')->get()],
-            'formulare' => ['formulare' => GkvFormular::with(['versionen.tests.user', 'versionen.ersteller'])->where('krankenkasse_id', $id)->get()->keyBy('form_type')],
+            'stammdaten' => ['tarife' => GkvTarif::where('krankenkasse_id', $id)->orderByDesc('aktiv')->orderBy('name')->get(),
+                'pruefstaende' => collect(GkvStammdatenAbgleich::FELDER + ['logo' => 'Logo'])->map(fn ($l, $f) => GkvStammdatenAbgleich::pruefstand($kasse, $f))->all()],
+            'formulare' => $this->formulareDaten($kasse),
             'berechtigungen' => ['mitarbeiter' => User::whereIn('role', ['manager', 'support', 'employee'])->where('is_active', true)->orderBy('name')->get(['id', 'name', 'role', 'beschaeftigungsart']),
                 'rechte' => GkvKasseRecht::where('krankenkasse_id', $id)->get()->keyBy('user_id')],
             'verlauf' => ['eintraege' => GkvAenderung::with('user')->where('krankenkasse_id', $id)
@@ -339,6 +346,70 @@ class GkvKassenController extends Controller
         }
 
         return $r;
+    }
+
+    /** Reiter "Formulare & Unterlagen": Fassungen, Dokumentstatus der drei Arten, Funde. */
+    private function formulareDaten(GkvKrankenkasse $kasse): array
+    {
+        $formulare = GkvFormular::with(['versionen.tests.user', 'versionen.ersteller', 'aktiveVersion'])->where('krankenkasse_id', $kasse->id)->get()->keyBy('form_type');
+
+        return ['formulare' => $formulare,
+            'dokumentStatus' => GkvKassenAutomatik::dokumentStatus($kasse),
+            'funde' => GkvDokumentFund::with(['pruefer:id,name', 'formularVersion:id,version_nr'])->where('krankenkasse_id', $kasse->id)
+                ->orderByRaw("case when status in ('neu','geaendert') then 0 else 1 end")->orderByDesc('id')->limit(50)->get(),
+            // Mapping der freigegebenen Fassung als Vorlage fuer eine neue Fassung derselben Art
+            'mappingVorlagen' => $formulare->map(fn ($f) => $f->aktiveVersion?->field_mapping)->filter()->all()];
+    }
+
+    /** Automatische Beschaffung fuer diese Kasse ein-/ausschalten (Recht: manage_companies). */
+    public function automatik(Request $request, int $id, GkvKassenAutomatik $automatik)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+        $an = $request->boolean('an');
+
+        return $this->mitFehler(function () use ($automatik, $kasse, $request, $an) {
+            $automatik->auswaehlen($kasse, $request->user(), $an);
+
+            return back()->with('success', $an
+                ? 'Automatische Beschaffung eingeschaltet - die erste Prüfung läuft im Hintergrund.'
+                : 'Automatische Beschaffung ausgeschaltet. Gespeicherte Daten und Dokumente bleiben erhalten.');
+        });
+    }
+
+    /** Manuelle Aktualisierung (nur ausgewaehlte Kassen). */
+    public function jetztPruefen(Request $request, int $id, GkvKassenAutomatik $automatik)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+
+        return $this->mitFehler(function () use ($automatik, $kasse, $request) {
+            $automatik->jetztPruefen($kasse, $request->user());
+
+            return back()->with('success', 'Prüfung angestoßen - das Ergebnis erscheint nach kurzer Zeit hier.');
+        });
+    }
+
+    /** Offiziellen Wert bzw. Vorschlag EINES Feldes bewusst uebernehmen. */
+    public function vorschlagUebernehmen(Request $request, int $id, string $feld, GkvStammdatenAbgleich $abgleich)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+
+        return $this->mitFehler(function () use ($abgleich, $kasse, $request, $feld) {
+            $abgleich->feldUebernehmen($kasse, $request->user(), $feld);
+
+            return back()->with('success', (GkvStammdatenAbgleich::FELDER[$feld] ?? $feld).' übernommen.');
+        });
+    }
+
+    public function kontaktLoeschen(Request $request, int $id, int $kontakt)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+        $k = GkvKassenKontakt::where('krankenkasse_id', $id)->findOrFail($kontakt);
+
+        return $this->mitFehler(function () use ($request, $kasse, $k) {
+            $this->service->kontaktLoeschen($kasse, $request->user(), $k);
+
+            return redirect()->route('admin.gkv.kasse.show', [$kasse->id, 'kontakte'])->with('success', 'Ansprechpartner gelöscht.');
+        });
     }
 
     private function mitFehler(Closure $aktion): mixed

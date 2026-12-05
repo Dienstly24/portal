@@ -1,6 +1,6 @@
 # Routen-Inventar (generiert)
 
-Generiert am 05.12.2026 aus `php artisan route:list --json` (643 Routen).
+Generiert am 05.12.2026 aus `php artisan route:list --json` (649 Routen).
 **Nicht von Hand pflegen** - neu erzeugen mit `scripts/wissensbasis-routen.php` (Aufruf siehe Dateikopf).
 Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintraegen gilt der ENGSTE (alle muessen passen).
 
@@ -224,6 +224,7 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `admin/gkv/krankenkassen` | admin.gkv.kassen.store | auth role:staff can:gkv.view can:gkv.manage_companies |
 | GET | `admin/gkv/krankenkassen/neu` | admin.gkv.kassen.create | auth role:staff can:gkv.view can:gkv.manage_companies |
 | POST | `admin/gkv/krankenkassen/{id}/aktivieren` | admin.gkv.kasse.aktivieren | auth role:staff can:gkv.view can:gkv.manage_companies |
+| POST | `admin/gkv/krankenkassen/{id}/automatik` | admin.gkv.kasse.automatik | auth role:staff can:gkv.view can:gkv.manage_companies |
 | POST | `admin/gkv/krankenkassen/{id}/deaktivieren` | admin.gkv.kasse.deaktivieren | auth role:staff can:gkv.view can:gkv.manage_companies |
 | POST | `admin/gkv/krankenkassen/{id}/fassungen/{version}/freigeben` | admin.gkv.kasse.fassung.freigeben | auth role:staff can:gkv.view can:gkv.manage_forms |
 | POST | `admin/gkv/krankenkassen/{id}/fassungen/{version}/mapping` | admin.gkv.kasse.formular.mapping | auth role:staff can:gkv.view can:gkv.manage_forms |
@@ -232,13 +233,18 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `admin/gkv/krankenkassen/{id}/fassungen/{version}/test` | admin.gkv.kasse.test | auth role:staff can:gkv.view can:gkv.manage_forms |
 | GET | `admin/gkv/krankenkassen/{id}/fassungen/{version}/vorschau` | admin.gkv.kasse.formular.vorschau | auth role:staff can:gkv.view |
 | POST | `admin/gkv/krankenkassen/{id}/formulare` | admin.gkv.kasse.formular | auth role:staff can:gkv.view can:gkv.manage_forms |
+| GET | `admin/gkv/krankenkassen/{id}/funde/{fund}/datei` | admin.gkv.kasse.fund.datei | auth role:staff can:gkv.view can:gkv.manage_forms |
+| POST | `admin/gkv/krankenkassen/{id}/funde/{fund}/verwerfen` | admin.gkv.kasse.fund.verwerfen | auth role:staff can:gkv.view can:gkv.manage_forms |
+| POST | `admin/gkv/krankenkassen/{id}/jetzt-pruefen` | admin.gkv.kasse.pruefen | auth role:staff can:gkv.view throttle:6,60 |
 | POST | `admin/gkv/krankenkassen/{id}/kontakte` | admin.gkv.kasse.kontakt | auth role:staff can:gkv.view can:gkv.manage_contacts |
 | PUT | `admin/gkv/krankenkassen/{id}/kontakte/{kontakt}` | admin.gkv.kasse.kontakt.update | auth role:staff can:gkv.view can:gkv.manage_contacts |
+| DELETE | `admin/gkv/krankenkassen/{id}/kontakte/{kontakt}` | admin.gkv.kasse.kontakt.loeschen | auth role:staff can:gkv.view can:gkv.manage_contacts |
 | POST | `admin/gkv/krankenkassen/{id}/kontakte/{kontakt}/umschalten` | admin.gkv.kasse.kontakt.umschalten | auth role:staff can:gkv.view can:gkv.manage_contacts |
 | GET | `admin/gkv/krankenkassen/{id}/logo` | admin.gkv.kasse.logo.bild | auth role:staff can:gkv.view |
 | POST | `admin/gkv/krankenkassen/{id}/logo/entfernen` | admin.gkv.kasse.logo.entfernen | auth role:staff can:gkv.view can:gkv.manage_companies |
 | POST | `admin/gkv/krankenkassen/{id}/rechte` | admin.gkv.kasse.rechte | auth role:staff can:gkv.view role:admin |
 | PUT | `admin/gkv/krankenkassen/{id}/stammdaten` | admin.gkv.kasse.stammdaten | auth role:staff can:gkv.view can:gkv.manage_companies |
+| POST | `admin/gkv/krankenkassen/{id}/stammdaten/uebernehmen/{feld}` | admin.gkv.kasse.vorschlag | auth role:staff can:gkv.view can:gkv.manage_companies |
 | POST | `admin/gkv/krankenkassen/{id}/tarife` | admin.gkv.kasse.tarif | auth role:staff can:gkv.view can:gkv.manage_companies |
 | POST | `admin/gkv/krankenkassen/{id}/tarife/{tarif}/umschalten` | admin.gkv.kasse.tarif.umschalten | auth role:staff can:gkv.view can:gkv.manage_companies |
 | PUT | `admin/gkv/krankenkassen/{id}/unterlagen` | admin.gkv.kasse.unterlagen | auth role:staff can:gkv.view can:gkv.manage_companies |

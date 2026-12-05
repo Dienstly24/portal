@@ -513,3 +513,9 @@ a.aufgabe:hover .aufgabe-titel { text-decoration: underline; }
 .bereich-mehr-panel a:hover, .bereich-mehr-panel a.active { background: var(--surface-soft); }
 .bereich-mehr-panel a.active { font-weight: 700; }
 .aufklapp > summary { cursor: pointer; font-weight: 700; }
+
+/* GKV: automatische Beschaffung je Kasse (Spezifikation 05.12.2026) */
+.automatik-box { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.automatik-zeilen { display: grid; gap: 4px; margin-top: 8px; font-size: 13px; }
+.automatik-zeilen > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.pruefstand { font-size: 12px; }

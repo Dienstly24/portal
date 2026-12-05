@@ -6237,6 +6237,35 @@ Datenbank-Aenderung, keine Rechte-Aenderung - nur Anordnung und Sprache.
   Alarm nur bei offener Arbeit): `GkvVorgangsberechtigungTest`,
   `GkvZentraleTest`.
 
+## GKV: selektive, automatisierte Krankenkassen-Verwaltung (Spezifikation 05.12.2026)
+
+Vollstaendig in `docs/GKV_KASSEN_AUTOMATISIERUNG.md`. Kurzfassung:
+
+- **Kein Katalog neben der Kasse**: offizielle Werte stehen in den
+  vorhandenen Spalten von `gkv_krankenkassen`; `stammdaten_quelle` haelt je
+  Feld Status/Quelle/Abrufdatum und den zuletzt AUTOMATISCH geschriebenen
+  Wert (`auto`). Ueberschrieben wird nur ein leeres Feld oder ein Feld, das
+  noch `auto` traegt - von Hand Gepflegtes bleibt ("abweichend" + Knopf).
+- **Zwei Schalter**: `auto_abgleich` (Beschaffung, nur damit gibt es je
+  einen Abruf) ist GETRENNT von `aktiv` (fuer Antraege waehlbar).
+- **Gepflegte Liste** `database/data/gkv_kassen_katalog.php` (6 Kassen),
+  `gkv:kassenliste-einlesen` beim Deploy, kein Netzabruf, legt fehlende
+  INAKTIV an. IK nur als NICHT bestaetigter Vorschlag (KassenIk), nie geraten.
+- **Nur drei Arten** (`GkvDokumentFund::ARTEN`): Mitglieds-, Familien-,
+  Bonusantrag; Ausschlussliste in `GkvDokumentSuche::AUSSCHLUSS`. Ein Fund
+  ist NIE eine Fassung - Uebernahme ueber den Upload-Weg (`fund_id` +
+  Bestaetigung), danach Test + Freigabe wie immer.
+- **Abruf nur ueber `GkvWebAbruf`**: https, eigene Domain (auch bei
+  Weiterleitung), keine internen Adressen (DNS), robots.txt, HEAD/ETag,
+  Groessen-/Seitenlimits, nacheinander. Keine KI, keine Kosten.
+- Planer `gkv:kassen-abgleich` taeglich, je Kasse alle
+  `GKV_PRUEF_INTERVALL_MONATE` (3). Job `GkvKassenAbgleichJob` (tries 1,
+  timeout 300 < retry_after 360, Zeitbudget der Suche 180 s, Sperre je
+  Kasse).
+- **Ansprechpartner**: + Vorname/Nachname/Mobil/Fax, Loeschen
+  (`kontaktLoeschen`, raeumt das Routing). Die Automatik fasst sie nie an.
+- Tests: `GkvKassenAutomatisierungTest`.
+
 ## GKV-Kundenerfassung + verdeckte Kundenerkennung (Abschnitte 28/29, 05.12.2026)
 
 Vollstaendig in `docs/GKV_KUNDENERFASSUNG.md`. Kurzfassung:

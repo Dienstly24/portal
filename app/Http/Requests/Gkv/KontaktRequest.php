@@ -19,10 +19,15 @@ class KontaktRequest extends FormRequest
         return [
             'rolle' => 'required|in:'.implode(',', array_keys(GkvKassenKontakt::ROLLEN)),
             'name' => 'nullable|string|max:150',
+            'vorname' => 'nullable|string|max:100',
+            'nachname' => 'nullable|string|max:100',
             'abteilung' => 'nullable|string|max:100',
             'funktion' => 'nullable|string|max:100',
-            'email' => 'nullable|email|max:190|required_without:telefon',
-            'telefon' => ['nullable', 'string', 'max:50', 'regex:/^[0-9 +()\/-]+$/', 'required_without:email'],
+            // Kein Feld ist einzeln Pflicht - aber ein Kontakt ohne jeden Weg ist keiner.
+            'email' => 'nullable|email|max:190|required_without_all:telefon,mobil,fax',
+            'telefon' => ['nullable', 'string', 'max:50', 'regex:/^[0-9 +()\/-]+$/'],
+            'mobil' => ['nullable', 'string', 'max:50', 'regex:/^[0-9 +()\/-]+$/'],
+            'fax' => ['nullable', 'string', 'max:50', 'regex:/^[0-9 +()\/-]+$/'],
             'region' => 'nullable|string|max:100',
             'notiz' => 'nullable|string|max:1000',
         ];
@@ -31,6 +36,6 @@ class KontaktRequest extends FormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
-        return ['email.required_without' => 'Bitte E-Mail oder Telefon angeben.', 'telefon.required_without' => 'Bitte E-Mail oder Telefon angeben.'];
+        return ['email.required_without_all' => 'Bitte mindestens E-Mail, Telefon, Mobil oder Fax angeben.'];
     }
 }

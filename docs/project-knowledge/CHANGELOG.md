@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 05.12.2026 - GKV: selektive, automatisierte Krankenkassen-Verwaltung (Stammdaten + drei Antraege)
+
+- Task: Betreiber-Spezifikation "Selektive und automatisierte Krankenkassen-Verwaltung" (ersetzt die Punkte 6/7 vom selben Tag). Details `docs/GKV_KASSEN_AUTOMATISIERUNG.md`.
+- Files: Migration `2026_12_10_100000_gkv_kassen_automatisierung`; Daten `database/data/gkv_kassen_katalog.php`; S `Gkv\GkvWebAbruf`, `GkvStammdatenAbgleich`, `GkvDokumentSuche`, `GkvKassenAutomatik` (neu), `GkvKassenService` (fax, Kontakt-Felder, `kontaktLoeschen`); M `Gkv\GkvDokumentFund` (neu), `GkvKrankenkasse`, `GkvKassenKontakt`; Job `GkvKassenAbgleichJob`; Befehle `gkv:kassen-abgleich`, `gkv:kassenliste-einlesen`; C `GkvKassenController` (automatik, jetztPruefen, vorschlagUebernehmen, kontaktLoeschen), `GkvFormulareController` (hochladen mit `fund_id`, fundDatei, fundVerwerfen); Requests `FormularUploadRequest`, `KontaktRequest`, `KasseStammdatenRequest`; Views `admin/gkv/kassen`, `_kasse_automatik_status` (neu), `_stammdaten_felder`, `kasse/stammdaten|formulare|kontakte`; `components.css`; `config/services.php` (`gkv_web`); `routes/web.php`, `routes/console.php`, `scripts/deploy.sh`.
+- Components: GKV-Zentrale (Kassen, Formulare, Ansprechpartner), Planer, Warteschlange.
+- Database: `gkv_krankenkassen` + `katalog_schluessel` (unique), `fax`, `auto_abgleich`, `stammdaten_quelle`, `abgleich`; `gkv_kassen_kontakte` + `vorname`, `nachname`, `mobil`, `fax`; neue Tabelle `gkv_dokument_funde`. Beim Deploy legt `gkv:kassenliste-einlesen` BIG direkt gesund und Mobil Krankenkasse INAKTIV an und ordnet die vier vorhandenen Kassen ueber den exakten Namen zu.
+- API: neue Routen `admin.gkv.kasse.automatik`, `.pruefen`, `.vorschlag`, `.kontakt.loeschen`, `.fund.datei`, `.fund.verwerfen`; `admin.gkv.kasse.formular` versteht `fund_id`.
+- Side effects: (1) Ansprechpartner: Pflicht ist jetzt EIN Kontaktweg aus E-Mail/Telefon/Mobil/Fax (vorher E-Mail oder Telefon) - `GkvZentraleTest` mit Begruendung angepasst. (2) Der Upload bietet nur noch die drei benoetigten Arten an; bestehende Fassungen anderer Arten bleiben sichtbar und nutzbar. (3) Ausgehende HTTPS-Abrufe auf die Websites der AUSGEWAEHLTEN Kassen (hoechstens alle 3 Monate bzw. auf Knopfdruck).
+- Tests: neu `GkvKassenAutomatisierungTest` (27; u.a. Zeitbudget, weil `QueueTimeoutTest` ein Job-Zeitlimit von 900 s ueber retry_after 360 s meldete). Volle Suite, pint, phpstan.
+- Result: ACTIVE nach Merge. Offizielle Websites waren aus der Entwicklungsumgebung nicht erreichbar - erster echter Lauf zuerst mit EINER Kasse.
+
 ## 05.12.2026 - GKV UX-Vereinfachung: Navigation, gefuehrte Kassen-Einrichtung, Handlungsbedarf
 
 - Task: Betreiber-Auftrag "UX-Verbesserung: GKV-Modul vereinfachen" (im bestehenden Design-System, ohne Funktionen zu entfernen, ohne Rechte zu aendern). Details `docs/GKV_ZENTRALE.md` Abschnitt "Bedienung".

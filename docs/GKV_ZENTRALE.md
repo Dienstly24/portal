@@ -120,6 +120,14 @@ alt/neu/Grund stehen in `gkv_aenderungen`. Antraege behalten
   (`gkv/logos/`), ausgeliefert ueber `admin.gkv.kasse.logo.bild` mit
   `nosniff`. Kein SVG.
 
+## Automatische Beschaffung (Spezifikation 05.12.2026)
+
+Stammdaten und die drei benoetigten Antraege (Mitglieds-, Familien-,
+Bonusantrag) der AUSGEWAEHLTEN Kassen holt das System selbst von der
+offiziellen Website; Vermittler-ID, Ansprechpartner und Freigaben bleiben
+Handarbeit. Schalter `auto_abgleich` ist getrennt von `aktiv`. Details:
+`docs/GKV_KASSEN_AUTOMATISIERUNG.md`.
+
 ## Kontakte und Empfaenger
 
 Rollen: allgemein, antragseingang, mitgliedschaft, familienversicherung,

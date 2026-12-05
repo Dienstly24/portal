@@ -164,6 +164,21 @@ return [
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
     ],
 
+    // GKV Punkt 6/7: Abruf OFFIZIELLER Kassen-Websites (Stammdaten-Abgleich,
+    // Formularsuche). Nur https, nur die eigene Domain der Kasse; die
+    // DNS-Pruefung verhindert Abrufe in interne Netze.
+    'gkv_web' => [
+        'dns_pruefung' => env('GKV_WEB_DNS_PRUEFUNG', true),
+        'timeout' => env('GKV_WEB_TIMEOUT', 15),
+        'max_seiten' => env('GKV_WEB_MAX_SEITEN', 25),
+        'max_pdfs' => env('GKV_WEB_MAX_PDFS', 30),
+        'max_pdf_bytes' => env('GKV_WEB_MAX_PDF_BYTES', 15 * 1024 * 1024),
+        'user_agent' => env('GKV_WEB_USER_AGENT', 'Dienstly24-Kassenabgleich/1.0'),
+        // Automatische Pruefung je aktivierter Kasse: Standard alle 3 Monate.
+        'lauf_budget_sekunden' => (int) env('GKV_WEB_LAUF_BUDGET', 180),
+        'pruef_intervall_monate' => env('GKV_PRUEF_INTERVALL_MONATE', 3),
+    ],
+
     'microsoft' => [
         'client_id' => env('MICROSOFT_CLIENT_ID'),
         'client_secret' => env('MICROSOFT_CLIENT_SECRET'),

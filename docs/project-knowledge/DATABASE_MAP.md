@@ -82,6 +82,9 @@ Regeln fuer jede Schemaaenderung: siehe Abschnitt "Aenderungsregeln" unten.
 | `gkv_krankenkassen` (05.12.2026) | + `logo_pfad` (privat, `local`), `anschrift`, `website`, `telefon`, `email_allgemein`, `notiz_intern`; `config.routing` = Kontakt je Nachrichtenart |
 | `gkv_kassen_kontakte` (05.12.2026) | + `abteilung`, `funktion`; Rollen erweitert (8, siehe `GkvKassenKontakt::ROLLEN`) |
 | `gkv_formular_versionen` (05.12.2026) | + `dateiname`, `gueltig_ab`, `gueltig_bis` |
+| `gkv_krankenkassen` (Spezifikation 05.12.2026) | + `katalog_schluessel` (unique, Eintrag in `database/data/gkv_kassen_katalog.php`), `fax`, `auto_abgleich` (Auswahl fuer die automatische Beschaffung, getrennt von `aktiv`), `stammdaten_quelle` JSON (je Feld status/wert/quelle/stand/auto), `abgleich` JSON (letzte Pruefung, Ergebnis, gefundene Arten) |
+| `gkv_kassen_kontakte` (Spezifikation 05.12.2026) | + `vorname`, `nachname`, `mobil`, `fax`; `name` = Anzeige aus Vor-/Nachname |
+| `gkv_dokument_funde` | auf der offiziellen Website gefundene PDFs der drei Arten VOR der Pruefung: Quelle (`quelle_url` + `quelle_hash`), `gefunden_auf`, `dateiname`, `sha256`, `etag`, `last_modified`, `datei_pfad` (privat), `status` neu/geaendert/uebernommen/verworfen/nicht_mehr_verfuegbar, `vorschlag_art` (nur Vorschlag), `art` (Mensch), `vorgaenger_id`, `formular_version_id`, Pruefer; UNIQUE kasse+adresse+pruefsumme; nie automatisch geloescht |
 | `gkv_aenderungen` | append-only Aenderungsverlauf der Kassen-Einstellungen: `krankenkasse_id` nullOnDelete, `bereich`, `aktion`, `objekt_id`, `alt`/`neu` JSON, `grund`, `user_id` |
 | `gkv_benutzer_rechte` | ausdruecklich erteilte GKV-Rechte je Nutzer (`recht` gkv.*, UNIQUE user+recht, `erteilt_von`) |
 | `gkv_antraege` (05.12.2026, Abschnitt 28/29) | + `erfassung` (encrypted:array, Momentaufnahme der Erfassung = einzige PDF-Quelle, hidden), `kunden_zuordnung` (neu/bestand/pruefung, nur ueber Dienst) |
