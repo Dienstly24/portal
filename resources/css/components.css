@@ -450,3 +450,66 @@ a.aufgaben-hinweis:hover { text-decoration: underline; }
     .dialog { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
     .dialog-kopf { padding-top: 12px; padding-bottom: 10px; }
 }
+
+/* =================================================================
+ * GKV-UX 05.12.2026: gefuehrte Kassen-Einrichtung (Schritte),
+ * Aufgabenliste "Handlungsbedarf" und gruppierte Bereichs-Navigation.
+ * Nur Tokens - Ampelfarben aus --status-*, Akzent aus --gold.
+ * ================================================================= */
+.schritte { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 12px; }
+.schritt {
+    display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+    text-decoration: none; color: inherit; position: relative;
+}
+a.schritt:hover { border-color: color-mix(in srgb, var(--emerald) 45%, var(--line)); }
+a.schritt:focus-visible { outline: 2px solid var(--emerald); outline-offset: 2px; }
+.schritt-kopf { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; }
+.schritt-nr {
+    flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center;
+    font-size: 12px; font-weight: 700; background: var(--surface-soft); border: 1px solid var(--line);
+}
+.schritt-text { font-size: 12px; color: var(--ink-soft); line-height: 1.4; }
+.schritt-erledigt .schritt-nr { background: color-mix(in srgb, var(--status-success) 16%, var(--surface)); border-color: var(--status-success); color: var(--status-success); }
+.schritt-offen { border-color: color-mix(in srgb, var(--status-warning) 55%, var(--line)); }
+.schritt-offen .schritt-nr { background: color-mix(in srgb, var(--status-warning) 16%, var(--surface)); border-color: var(--status-warning); color: var(--status-warning); }
+.schritt-aktuell { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 60%, transparent); }
+.fortschritt { height: 6px; border-radius: 6px; background: var(--surface-soft); overflow: hidden; border: 1px solid var(--line); }
+.fortschritt > span { display: block; height: 100%; background: var(--status-success); }
+.hinweis-warn { border-inline-start: 4px solid var(--status-warning); }
+
+.aufgaben { list-style: none; margin: 0; padding: 0; }
+.aufgabe {
+    display: flex; align-items: center; gap: 12px; padding: 11px 4px; border-bottom: 1px solid var(--line);
+    text-decoration: none; color: inherit;
+}
+.aufgaben li:last-child .aufgabe { border-bottom: 0; }
+a.aufgabe:hover .aufgabe-titel { text-decoration: underline; }
+.aufgabe-zahl {
+    flex: 0 0 auto; min-width: 34px; height: 30px; padding: 0 8px; border-radius: 9px; display: inline-grid; place-items: center;
+    font-weight: 700; background: var(--surface-soft); border: 1px solid var(--line);
+}
+.aufgabe-warn .aufgabe-zahl { background: color-mix(in srgb, var(--status-warning) 14%, var(--surface)); border-color: var(--status-warning); color: var(--status-warning); }
+.aufgabe-gefahr .aufgabe-zahl { background: color-mix(in srgb, var(--status-danger) 12%, var(--surface)); border-color: var(--status-danger); color: var(--status-danger); }
+.aufgabe-info .aufgabe-zahl { background: color-mix(in srgb, var(--status-info) 12%, var(--surface)); border-color: var(--status-info); color: var(--status-info); }
+.aufgabe-inhalt { min-width: 0; flex: 1; }
+.aufgabe-titel { font-weight: 600; }
+.aufgabe-unter { font-size: 12px; opacity: .75; }
+.aufgabe-pfeil { opacity: .5; }
+
+.bereich-nav { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: flex-end; margin-bottom: 18px; }
+.bereich-gruppe { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.bereich-gruppe-titel { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .65; font-weight: 600; }
+.bereich-gruppe .tab-row { margin: 0; }
+.bereich-mehr { position: relative; }
+.bereich-mehr > summary { list-style: none; cursor: pointer; }
+.bereich-mehr > summary::-webkit-details-marker { display: none; }
+.bereich-mehr-panel {
+    position: absolute; z-index: 30; inset-inline-end: 0; margin-top: 6px; min-width: 230px; padding: 6px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(22, 33, 28, .12);
+    display: flex; flex-direction: column;
+}
+.bereich-mehr-panel a { padding: 8px 10px; border-radius: 8px; text-decoration: none; color: inherit; font-size: 13px; }
+.bereich-mehr-panel a:hover, .bereich-mehr-panel a.active { background: var(--surface-soft); }
+.bereich-mehr-panel a.active { font-weight: 700; }
+.aufklapp > summary { cursor: pointer; font-weight: 700; }

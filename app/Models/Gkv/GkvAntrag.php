@@ -39,6 +39,52 @@ class GkvAntrag extends Model
         'versand_fehlgeschlagen', 'bestaetigt', 'abgelehnt', 'zurueckgezogen', 'abgeschlossen',
     ];
 
+    /**
+     * Verstaendliche Bezeichnung je Status fuer die Beraterwelt (UX
+     * 05.12.2026). Gespeichert und geprueft wird weiter der Schluessel -
+     * das hier ist reine Anzeige. Partner sehen weiterhin PARTNER_STATUS.
+     */
+    public const STATUS_TEXT = [
+        'entwurf' => 'Entwurf',
+        'bereit' => 'Bereit zur Prüfung',
+        'in_pruefung' => 'In Prüfung',
+        'genehmigt' => 'Freigegeben – Versand offen',
+        'versendet' => 'Versendet – Antwort offen',
+        'versand_fehlgeschlagen' => 'Versand fehlgeschlagen',
+        'bestaetigt' => 'Von der Kasse bestätigt',
+        'abgelehnt' => 'Abgelehnt',
+        'zurueckgezogen' => 'Zurückgezogen',
+        'abgeschlossen' => 'Abgeschlossen',
+    ];
+
+    /** Badge-Klasse je Status (Bausteine aus components.css). */
+    public const STATUS_BADGE = [
+        'entwurf' => 'badge-open',
+        'bereit' => 'badge-pending',
+        'in_pruefung' => 'badge-pending',
+        'genehmigt' => 'badge-waiting',
+        'versendet' => 'badge-waiting',
+        'versand_fehlgeschlagen' => 'badge-danger',
+        'bestaetigt' => 'badge-active',
+        'abgelehnt' => 'badge-rejected',
+        'zurueckgezogen' => 'badge-closed',
+        'abgeschlossen' => 'badge-closed',
+    ];
+
+    /** Arbeitsgruppen fuer Listen-Filter und die Aufgaben der Uebersicht. */
+    public const GRUPPEN = [
+        'neu' => ['entwurf'],
+        'bearbeitung' => ['bereit', 'in_pruefung', 'genehmigt'],
+        'offen' => ['entwurf', 'bereit', 'in_pruefung', 'genehmigt', 'versand_fehlgeschlagen'],
+    ];
+
+    public const GRUPPEN_TEXT = ['neu' => 'Neu', 'bearbeitung' => 'In Bearbeitung', 'offen' => 'Alle offenen'];
+
+    public static function statusText(?string $status): string
+    {
+        return self::STATUS_TEXT[$status ?? ''] ?? (string) $status;
+    }
+
     /** Erlaubte Uebergaenge (Spec Abschnitt 5). zurueckgezogen: siehe ZURUECKZIEHBAR. */
     public const UEBERGAENGE = [
         'entwurf' => ['bereit'],

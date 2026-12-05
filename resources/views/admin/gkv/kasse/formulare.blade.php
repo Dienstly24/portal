@@ -1,6 +1,6 @@
 @php($arten = \App\Models\Gkv\GkvFormular::ARTEN)
 <div class="card">
-    <h3 style="margin-top:0;">PDF &amp; Formulare</h3>
+    <h3 style="margin-top:0;">Mitgliedsantrag &amp; weitere Formulare</h3>
     <p class="muted" style="font-size:12px;">
         Eine hochgeladene PDF ist noch NICHT einsatzbereit. Ablauf: Fassung hochladen → Probelauf mit Musterdaten herunterladen und prüfen → Test erfassen → freigeben.
         Ohne bestandenen Test keine Freigabe. Das Original bleibt unverändert gespeichert (Prüfsumme). Laufende Anträge behalten ihre Fassung.
@@ -93,3 +93,5 @@
     </form>
 </div>
 @endcan
+
+@include('admin.gkv.kasse.unterlagen')

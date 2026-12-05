@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 05.12.2026 - GKV UX-Vereinfachung: Navigation, gefuehrte Kassen-Einrichtung, Handlungsbedarf
+
+- Task: Betreiber-Auftrag "UX-Verbesserung: GKV-Modul vereinfachen" (im bestehenden Design-System, ohne Funktionen zu entfernen, ohne Rechte zu aendern). Details `docs/GKV_ZENTRALE.md` Abschnitt "Bedienung".
+- Files: S `Gkv\GkvKassenBereitschaft`; M `Gkv\GkvAntrag` (Anzeige-Konstanten); C `Gkv\GkvUebersichtController`, `GkvKassenController`, `GkvAntragController::index`, `GkvVerwaltungController` (neu); Views `admin/gkv/_nav|uebersicht|kasse|kassen|index|show|formulare|versand|verlauf`, `admin/gkv/kasse/kontakte|versand|formulare|unterlagen`; `resources/css/components.css`; `routes/web.php`.
+- Components: GKV-Zentrale (Beraterwelt).
+- Database: keine.
+- API: neue rein lesende Routen `admin.gkv.versand` (GET `/admin/gkv/versand`), `admin.gkv.verlauf` (GET `/admin/gkv/aenderungen`); `admin.gkv.index` versteht `?gruppe=`. Alle bisherigen Adressen bleiben gueltig (`.../krankenkassen/{id}/versand` zeigt die zusammengefasste Seite "Ansprechpartner & Versand").
+- Side effects: (1) Status erscheinen als Klartext ("Bereit zur Pruefung" statt `bereit`). (2) Die Uebersicht nennt nur noch Punkte mit offener Arbeit (kein "0"). (3) Unterlagen-Regeln stehen beim Mitgliedsantrag ("Formulare & Unterlagen"). (4) Nach dem Anlegen einer Kasse geht es direkt zum ersten offenen Einrichtungsschritt. (5) Aktivieren ohne Rueckfrage-Dialog (umkehrbar, Seite erklaert die Folge); Deaktivieren behaelt Grund + Rueckfrage.
+- Tests: neu `GkvUxVereinfachungTest` (10; der Namens-Test scheitert gegen den alten Code); angepasst `GkvVorgangsberechtigungTest` (lesbare Statusbezeichnung), `GkvZentraleTest` (Alarm-Punkt erscheint nur bei offenem Alarm, Gegenprobe ergaenzt). Volle Suite SQLite + MySQL, pint, phpstan.
+- Result: ACTIVE nach Merge.
+
 ## 05.12.2026 - GKV Folgeauftrag nach PR 456: Vorgangsberechtigung, Anti-Enumeration, finale Absicherung
 
 - Task: Betreiber-Folgeauftrag "GKV - Sicherheitspruefung, Partnerzugriff und finale Absicherung". Architekturregel: Kundenerkennung, Kundenverantwortung und Vorgangsberechtigung bleiben DREI getrennte Bereiche - der freie Mitarbeiter verfolgt seinen Antrag ohne Akteneinsicht. Details `docs/GKV_KUNDENERFASSUNG.md`.

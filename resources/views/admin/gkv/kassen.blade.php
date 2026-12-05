@@ -32,6 +32,10 @@
                 <div class="muted" style="font-size:12px;">{{ $k->kurzname ?: '–' }} @if($k->ik_nummer)· IK {{ $k->ik_nummer }}@endif</div>
             </div>
         </div>
+        @php($sch = collect($schritte[$k->id] ?? []))
+        @php($pfl = $sch->where('pflicht', true))
+        @php($erl = $pfl->where('zustand', 'erledigt')->count())
+        @php($naechster = $sch->firstWhere('zustand', 'offen'))
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;">
             @if($k->aktiv)
                 <span class="badge badge-active">aktiv</span>
@@ -43,11 +47,15 @@
             @else
                 <span class="badge badge-pending">{{ count($m) }} offen</span>
             @endif
-            <span class="badge">{{ $k->kontakte_aktiv }} Kontakte</span>
-            <span class="badge">Versand: {{ $k->versandweg }}</span>
+            <span class="badge">Versand: {{ ['email' => 'E-Mail', 'portal' => 'Portal', 'post' => 'Post'][$k->versandweg] ?? $k->versandweg }}</span>
+        </div>
+        <div class="fortschritt" style="margin-top:10px;"><span style="width:{{ $pfl->count() ? round($erl / $pfl->count() * 100) : 0 }}%;"></span></div>
+        <div class="muted" style="font-size:12px;margin-top:4px;">
+            Einrichtung {{ $erl }} von {{ $pfl->count() }}
+            @if($naechster) · als Nächstes: <strong>{{ $naechster['titel'] }}</strong>@endif
         </div>
         @if($m !== [])
-            <ul class="muted" style="font-size:12px;margin:10px 0 0;padding-inline-start:18px;">
+            <ul class="muted" style="font-size:12px;margin:8px 0 0;padding-inline-start:18px;">
                 @foreach($m as $punkt)<li>{{ $punkt }}</li>@endforeach
             </ul>
         @endif

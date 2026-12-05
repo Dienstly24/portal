@@ -134,8 +134,9 @@ class GkvVorgangsberechtigungTest extends TestCase
         $seite = $this->actingAs($frei)->get(route('admin.gkv.show', $antrag->uuid))->assertOk();
         // 3. eigene Erfassung
         $seite->assertSee('Lena')->assertSee('Novak')->assertSee('03.02.1985');
-        // 5. Status
-        $seite->assertSee('entwurf');
+        // 5. Status - seit der UX-Vereinfachung 05.12.2026 als lesbare
+        // Bezeichnung (GkvAntrag::STATUS_TEXT) statt als interner Schluessel
+        $seite->assertSee('Entwurf');
 
         // 4. eigene Anhaenge hochladen und sehen
         $this->actingAs($frei)->post(route('admin.gkv.unterlagen', $antrag->uuid), [
@@ -176,7 +177,8 @@ class GkvVorgangsberechtigungTest extends TestCase
 
         $html = $this->actingAs($frei)->get(route('admin.gkv.show', $antrag->uuid))->assertOk()->getContent();
         // 5. Fortschritt + an ihn gerichtete Rueckmeldung
-        $this->assertStringContainsString('entwurf → bereit', $html);
+        // (Statusbezeichnungen lesbar seit UX 05.12.2026, Schluessel entwurf -> bereit)
+        $this->assertStringContainsString('Entwurf → Bereit zur Prüfung', $html);
         $this->assertStringContainsString('Bitte die Rueckseite des Ausweises nachreichen.', $html);
         // 6. kein Weg zur Akte, keine Kundennummer
         $this->assertStringNotContainsString(route('admin.customer', $b['kunde']->id), $html);

@@ -1,6 +1,6 @@
 # Routen-Inventar (generiert)
 
-Generiert am 05.12.2026 aus `php artisan route:list --json` (641 Routen).
+Generiert am 05.12.2026 aus `php artisan route:list --json` (643 Routen).
 **Nicht von Hand pflegen** - neu erzeugen mit `scripts/wissensbasis-routen.php` (Aufruf siehe Dateikopf).
 Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintraegen gilt der ENGSTE (alle muessen passen).
 
@@ -200,6 +200,7 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | GET | `admin/firmensignaturen/{id}/bild` | admin.signatures.company.image | auth role:staff |
 | POST | `admin/firmensignaturen/{id}/standard` | admin.signatures.company.default | auth role:staff |
 | GET | `admin/gkv` | admin.gkv.uebersicht | auth role:staff can:gkv.view |
+| GET | `admin/gkv/aenderungen` | admin.gkv.verlauf | auth role:staff can:gkv.view |
 | GET | `admin/gkv/antraege` | admin.gkv.index | auth role:staff can:gkv.view |
 | POST | `admin/gkv/antraege` | admin.gkv.store | auth role:staff can:gkv.view can:gkv.create_application throttle:gkv-erfassung |
 | GET | `admin/gkv/antraege/neu` | admin.gkv.create | auth role:staff can:gkv.view can:gkv.create_application |
@@ -255,6 +256,7 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | GET | `admin/gkv/provisionen/{id}` | admin.gkv.provisionen.show | auth role:staff can:gkv.view can:gkv.manage_provisions |
 | GET | `admin/gkv/sicherheit` | admin.gkv.sicherheit | auth role:staff can:gkv.view role:admin |
 | POST | `admin/gkv/sicherheit/{id}/erledigt` | admin.gkv.sicherheit.erledigt | auth role:staff can:gkv.view role:admin |
+| GET | `admin/gkv/versand` | admin.gkv.versand | auth role:staff can:gkv.view can:gkv.manage_contacts |
 | POST | `admin/haushalt-mitglieder/{id}/austragen` | admin.haushalt.austragen | auth role:staff |
 | POST | `admin/haushalt-mitglieder/{id}/beitragszahler` | admin.haushalt.beitragszahler | auth role:staff |
 | POST | `admin/haushalt-mitglieder/{id}/hauptansprechpartner` | admin.haushalt.hauptansprechpartner | auth role:staff |
