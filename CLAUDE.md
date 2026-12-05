@@ -6164,7 +6164,8 @@ Vollstaendig in `docs/GKV_ZENTRALE.md`, Bedienung arabisch in
   Krankenkassen (Karten mit Logo/Status/Maengeln), Kunden & Antraege
   (`/admin/gkv/antraege`), Postfach, Formulare & Dokumente, Provisionen,
   Einstellungen (admin), Sicherheit (admin). Auswertungen erst Phase 5 -
-  kein Platzhalter.
+  kein Platzhalter. Anordnung seit 05.12.2026 in drei Gruppen, siehe
+  "GKV-UX-Vereinfachung".
 - **Rechte `gkv.*`** (`GkvBerechtigung`, 14 Gates): Rollen-Grundrechte
   (manager: view/create/edit/review/postfach; support/employee:
   view/create/edit) + ausdrueckliche Freigaben `gkv_benutzer_rechte`
@@ -6196,6 +6197,45 @@ Vollstaendig in `docs/GKV_ZENTRALE.md`, Bedienung arabisch in
 - Tests: `GkvZentraleTest`, `VermittlerIdTest` (neu, alte Rangfolge
   bewusst ersetzt), angepasst `GkvOberflaecheTest`, `GkvRechteTest`,
   `GkvPartnerApiTest`, `AdminNavigationTest`.
+
+## GKV-UX-Vereinfachung (Betreiber-Auftrag 05.12.2026)
+
+Vollstaendig in `docs/GKV_ZENTRALE.md` (Abschnitt "Bedienung"). Keine
+Datenbank-Aenderung, keine Rechte-Aenderung - nur Anordnung und Sprache.
+
+- **Navigation in drei Gruppen** (`admin/gkv/_nav`): Taegliche Arbeit
+  (Uebersicht, Neuer Antrag, Kunden & Antraege, Postfach), Verwaltung
+  (Krankenkassen, Kundenzuordnung, Provisionen), Erweitert als Aufklapp-
+  Menue (Formulare & Dokumente, Berechtigungen = `admin.gkv.einstellungen`,
+  E-Mail & Versand, Sicherheit, Aenderungsverlauf). JEDER Punkt traegt
+  dieselbe Pruefung wie seine Route; eine leere Gruppe verschwindet.
+- **Gefuehrte Kassen-Einrichtung**: `GkvKassenBereitschaft::schritte()`
+  (6 Schritte: Stammdaten, Vermittler-ID, Ansprechpartner & Versand,
+  Mitgliedsantrag, Erforderliche Dokumente [optional], Pruefen &
+  Aktivieren) liest DIESELBEN Pruefungen wie `maengel()` - ein Test sichert,
+  dass sich beide nie widersprechen. Knopf "Einrichtung fortsetzen" fuehrt
+  zum ersten offenen Schritt, nach dem Anlegen geht es direkt dorthin.
+- **Kassen-Akte: vier Haupt-Reiter** (`HAUPT_REITER`): Stammdaten,
+  Vermittler-ID, Ansprechpartner & Versand (Kontakte + Versand auf EINER
+  Seite), Formulare & Unterlagen (Unterlagen-Regeln jetzt dort,
+  `kasse/unterlagen`). Berechtigungen/Verlauf unter "Erweitert". Die
+  Adresse `.../versand` bleibt gueltig und zeigt die zusammengefasste Seite.
+- **Uebersicht = "Handlungsbedarf"**: nur Punkte mit Recht UND offener
+  Arbeit, jeder verlinkt auf die Seite, auf der er erledigt wird. "Fehlende
+  Unterlagen" rechnet ohne Akteneinsicht wie die Antragsseite NUR mit
+  eigenen Anhaengen (`nurVon`). Offene Kundenzuordnungen nur bei
+  `darfZuordnungSehen`. **Behoben**: "Neueste Antraege" zeigte den Namen
+  aus dem Kundenstamm - jetzt `kundenNameFuer()` (Beweis-Test).
+- **Lesbare Status**: `GkvAntrag::STATUS_TEXT`/`STATUS_BADGE`/`statusText()`
+  (nur Anzeige, gespeichert bleibt der Schluessel); Listen-Filter
+  `?gruppe=neu|bearbeitung|offen` (`GkvAntrag::GRUPPEN`).
+- **Zwei rein lesende Sammelansichten** (`GkvVerwaltungController`):
+  `admin.gkv.versand` (`can:gkv.manage_contacts`) und `admin.gkv.verlauf`
+  (manage_companies ODER manage_vermittler_id, wie der Kassen-Reiter).
+  Kein Schreibweg - gepflegt wird weiter in der Kassen-Akte.
+- Tests: `GkvUxVereinfachungTest`; angepasst (lesbare Status bzw.
+  Alarm nur bei offener Arbeit): `GkvVorgangsberechtigungTest`,
+  `GkvZentraleTest`.
 
 ## GKV-Kundenerfassung + verdeckte Kundenerkennung (Abschnitte 28/29, 05.12.2026)
 

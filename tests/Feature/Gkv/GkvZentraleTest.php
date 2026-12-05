@@ -7,6 +7,7 @@ use App\Models\Gkv\GkvBenutzerRecht;
 use App\Models\Gkv\GkvFormularVersion;
 use App\Models\Gkv\GkvKassenKontakt;
 use App\Models\Gkv\GkvKrankenkasse;
+use App\Models\SicherheitsAlarm;
 use App\Models\User;
 use App\Services\Gkv\GkvAntragService;
 use App\Services\Gkv\GkvBerechtigung;
@@ -378,9 +379,14 @@ class GkvZentraleTest extends TestCase
             ->assertSee($meiner->vorgangsnummer)->assertDontSee($fremder->vorgangsnummer)
             ->assertDontSee('Offene Sicherheitsalarme')->assertDontSee('Anträge je Kasse und Status');
 
+        // "Handlungsbedarf" (UX 05.12.2026) nennt nur Punkte mit offener
+        // Arbeit: ohne offenen Alarm steht dort keiner, mit einem schon.
         $this->actingAs($this->admin)->get(route('admin.gkv.uebersicht'))->assertOk()
             ->assertSee($meiner->vorgangsnummer)->assertSee($fremder->vorgangsnummer)
-            ->assertSee('Offene Sicherheitsalarme')->assertSee('Anträge je Kasse und Status');
+            ->assertDontSee('Offene Sicherheitsalarme')->assertSee('Anträge je Kasse und Status');
+        SicherheitsAlarm::create(['typ' => 'massenzugriff', 'user_id' => $anderer->id, 'details' => [], 'dedupe_key' => 'test-ux']);
+        $this->actingAs($this->admin)->get(route('admin.gkv.uebersicht'))->assertOk()->assertSee('Offene Sicherheitsalarme');
+        $this->actingAs($ich)->get(route('admin.gkv.uebersicht'))->assertOk()->assertDontSee('Offene Sicherheitsalarme');
     }
 
     public function test_alle_seiten_der_zentrale_laden_fuer_den_admin(): void

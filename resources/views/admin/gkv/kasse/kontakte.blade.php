@@ -1,7 +1,7 @@
 @php($rollen = \App\Models\Gkv\GkvKassenKontakt::ROLLEN)
 <div class="card">
     <h3 style="margin-top:0;">Ansprechpartner</h3>
-    <p class="muted" style="font-size:12px;">Welcher Kontakt welche Nachricht bekommt, legen Sie im Reiter „E-Mail &amp; Versand" fest. Ohne Festlegung gilt die Rolle (z.B. „Antragseingang" für neue Anträge).</p>
+    <p class="muted" style="font-size:12px;">Welcher Kontakt welche Nachricht bekommt, legen Sie unten unter „Versand an die Kasse" fest. Ohne Festlegung gilt die Rolle (z.B. „Antragseingang" für neue Anträge).</p>
     <table class="table">
         <thead><tr><th>Rolle</th><th>Name / Abteilung</th><th>Kontakt</th><th>Notiz</th><th></th></tr></thead>
         @forelse($kontakte as $c)
@@ -45,3 +45,5 @@
         </form>
     </div>
 @endcan
+
+@include('admin.gkv.kasse.versand')

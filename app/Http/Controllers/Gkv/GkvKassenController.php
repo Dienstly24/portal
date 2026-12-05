@@ -29,13 +29,28 @@ class GkvKassenController extends Controller
 {
     public const REITER = [
         'stammdaten' => 'Stammdaten',
-        'kontakte' => 'Kontakte',
         'vermittler' => 'Vermittler-ID',
-        'formulare' => 'PDF & Formulare',
+        'kontakte' => 'Ansprechpartner & Versand',
+        'formulare' => 'Formulare & Unterlagen',
         'versand' => 'E-Mail & Versand',
         'berechtigungen' => 'Berechtigungen',
         'verlauf' => 'Änderungsverlauf',
     ];
+
+    /**
+     * UX-Vereinfachung 05.12.2026: vier Haupt-Reiter in der Reihenfolge der
+     * Einrichtung, Berechtigungen und Verlauf unter "Erweitert". "versand"
+     * bleibt als Adresse gueltig (Lesezeichen, Links), zeigt aber dieselbe
+     * zusammengefasste Seite wie "kontakte" - Ansprechpartner und Versandweg
+     * gehoeren fachlich zusammen. Die Unterlagen-Regeln stehen beim
+     * Mitgliedsantrag ("Formulare & Unterlagen").
+     */
+    public const HAUPT_REITER = ['stammdaten', 'vermittler', 'kontakte', 'formulare'];
+
+    public const ERWEITERT_REITER = ['berechtigungen', 'verlauf'];
+
+    /** Adressen, die auf einen zusammengefassten Reiter zeigen. */
+    private const ZUSAMMENGEFASST = ['versand' => 'kontakte'];
 
     public function __construct(private GkvKassenService $service)
     {
@@ -53,8 +68,9 @@ class GkvKassenController extends Controller
             ->withCount(['kontakte as kontakte_aktiv' => fn ($q) => $q->where('aktiv', true)])
             ->orderByDesc('aktiv')->orderBy('name')->get();
         $maengel = $kassen->mapWithKeys(fn ($k) => [$k->id => GkvKassenBereitschaft::maengel($k)]);
+        $schritte = $kassen->mapWithKeys(fn ($k) => [$k->id => GkvKassenBereitschaft::schritte($k)]);
 
-        return view('admin.gkv.kassen', compact('kassen', 'maengel', 'suche', 'filter'));
+        return view('admin.gkv.kassen', compact('kassen', 'maengel', 'schritte', 'suche', 'filter'));
     }
 
     public function create()
@@ -72,8 +88,12 @@ class GkvKassenController extends Controller
         return $this->mitFehler(function () use ($request, $daten) {
             $kasse = $this->service->anlegen($request->user(), $daten, $request->file('logo'));
 
-            return redirect()->route('admin.gkv.kasse.show', [$kasse->id, 'kontakte'])
-                ->with('success', 'Krankenkasse angelegt - sie bleibt inaktiv, bis die Einrichtung vollständig ist.');
+            // Weiter mit dem ersten offenen Einrichtungsschritt (meist die Vermittler-ID)
+            $naechster = GkvKassenBereitschaft::naechsterSchritt($kasse);
+
+            return redirect()->route('admin.gkv.kasse.show', [$kasse->id, $naechster['tab'] ?? 'stammdaten'])
+                ->with('success', 'Krankenkasse angelegt - sie bleibt inaktiv, bis die Einrichtung vollständig ist. Weiter mit Schritt '
+                    .($naechster['nr'] ?? 1).': '.($naechster['titel'] ?? 'Stammdaten').'.');
         });
     }
 
@@ -84,20 +104,26 @@ class GkvKassenController extends Controller
         $erlaubt = $this->sichtbareReiter($user);
         abort_unless(in_array($tab, $erlaubt, true), 403);
 
-        $daten = ['kasse' => $kasse, 'tab' => $tab, 'reiter' => array_intersect_key(self::REITER, array_flip($erlaubt)),
-            'maengel' => GkvKassenBereitschaft::maengel($kasse)];
+        $anzeige = self::ZUSAMMENGEFASST[$tab] ?? $tab;
+        $daten = ['kasse' => $kasse, 'tab' => $anzeige,
+            'reiter' => array_intersect_key(self::REITER, array_flip(array_intersect(self::HAUPT_REITER, $erlaubt))),
+            'erweitert' => array_intersect_key(self::REITER, array_flip(array_intersect(self::ERWEITERT_REITER, $erlaubt))),
+            'maengel' => GkvKassenBereitschaft::maengel($kasse),
+            'schritte' => GkvKassenBereitschaft::schritte($kasse),
+            'darfEinrichten' => $user->can('gkv.manage_companies') || $user->can('gkv.manage_vermittler_id')
+                || $user->can('gkv.manage_contacts') || $user->can('gkv.manage_forms')];
 
-        $daten += match ($tab) {
+        $daten += match ($anzeige) {
             'kontakte' => ['kontakte' => GkvKassenKontakt::where('krankenkasse_id', $id)->orderByDesc('aktiv')->orderBy('rolle')->orderBy('name')->get(),
-                'bearbeiten' => $request->integer('kontakt') ?: null],
+                'bearbeiten' => $request->integer('kontakt') ?: null,
+                'kontakteAktiv' => GkvKassenKontakt::where('krankenkasse_id', $id)->where('aktiv', true)->orderBy('rolle')->get(),
+                'mitarbeiter' => User::whereIn('role', ['admin', 'manager', 'support', 'employee'])->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+                'empfaengerAntrag' => $kasse->kontaktFuer('antrag')->email ?? ($kasse->antrag_email ?: null)],
             'vermittler' => ['vermittlerId' => $kasse->vermittlerId(),
                 'idVerlauf' => GkvAenderung::with('user')->where('krankenkasse_id', $id)->where('bereich', 'vermittler_id')->orderByDesc('id')->limit(20)->get(),
                 'antraegeMitId' => GkvAntrag::where('krankenkasse_id', $id)->selectRaw('vermittler_id_used, count(*) as anzahl')->groupBy('vermittler_id_used')->pluck('anzahl', 'vermittler_id_used')],
             'stammdaten' => ['tarife' => GkvTarif::where('krankenkasse_id', $id)->orderByDesc('aktiv')->orderBy('name')->get()],
             'formulare' => ['formulare' => GkvFormular::with(['versionen.tests.user', 'versionen.ersteller'])->where('krankenkasse_id', $id)->get()->keyBy('form_type')],
-            'versand' => ['kontakte' => GkvKassenKontakt::where('krankenkasse_id', $id)->where('aktiv', true)->orderBy('rolle')->get(),
-                'mitarbeiter' => User::whereIn('role', ['admin', 'manager', 'support', 'employee'])->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-                'empfaengerAntrag' => $kasse->kontaktFuer('antrag')->email ?? ($kasse->antrag_email ?: null)],
             'berechtigungen' => ['mitarbeiter' => User::whereIn('role', ['manager', 'support', 'employee'])->where('is_active', true)->orderBy('name')->get(['id', 'name', 'role', 'beschaeftigungsart']),
                 'rechte' => GkvKasseRecht::where('krankenkasse_id', $id)->get()->keyBy('user_id')],
             'verlauf' => ['eintraege' => GkvAenderung::with('user')->where('krankenkasse_id', $id)

@@ -38,13 +38,15 @@ class GkvAntragController extends Controller
     {
         $user = $request->user();
         $status = (string) $request->query('status', '');
+        $gruppe = (string) $request->query('gruppe', '');
         $antraege = GkvAntrag::sichtbarFuer($user)
             ->with(['customer.user', 'krankenkasse', 'bearbeiter'])
             ->when($status !== '' && in_array($status, GkvAntrag::STATUS, true), fn ($q) => $q->where('status', $status))
+            ->when($status === '' && isset(GkvAntrag::GRUPPEN[$gruppe]), fn ($q) => $q->whereIn('status', GkvAntrag::GRUPPEN[$gruppe]))
             ->orderByDesc('id')->paginate(30)->withQueryString();
         $zaehler = GkvAntrag::sichtbarFuer($user)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
 
-        return view('admin.gkv.index', compact('antraege', 'status', 'zaehler'));
+        return view('admin.gkv.index', compact('antraege', 'status', 'gruppe', 'zaehler'));
     }
 
     /**

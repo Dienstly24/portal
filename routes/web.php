@@ -50,6 +50,7 @@ use App\Http\Controllers\Gkv\GkvPostfachController;
 use App\Http\Controllers\Gkv\GkvProvisionController;
 use App\Http\Controllers\Gkv\GkvSicherheitController;
 use App\Http\Controllers\Gkv\GkvUebersichtController;
+use App\Http\Controllers\Gkv\GkvVerwaltungController;
 use App\Http\Controllers\Gkv\GkvZuordnungenController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImportExportController;
@@ -1356,6 +1357,9 @@ Route::middleware(['auth', 'role:admin,manager,support,employee', 'can:gkv.view'
     });
 
     Route::get('/formulare', [GkvFormulareController::class, 'index'])->name('formulare');
+    // Erweiterte Einstellungen (UX 05.12.2026): rein lesende Sammelansichten
+    Route::get('/versand', [GkvVerwaltungController::class, 'versand'])->middleware('can:gkv.manage_contacts')->name('versand');
+    Route::get('/aenderungen', [GkvVerwaltungController::class, 'verlauf'])->name('verlauf');
 
     Route::get('/krankenkassen', [GkvKassenController::class, 'index'])->name('kassen');
     Route::middleware('can:gkv.manage_companies')->group(function () {

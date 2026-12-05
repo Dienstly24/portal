@@ -5,6 +5,14 @@
 
 القاعدة الذهبية: **النظام لا يرسل شيئاً وحده، ولا يعتمد عمولة وحده، ولا يعتبر رفع PDF دليلاً على جاهزية النموذج.**
 
+### الواجهة المبسطة (منذ 05.12.2026)
+
+- **القائمة مقسمة إلى ثلاث مجموعات:** **Tägliche Arbeit** (Übersicht، Neuer Antrag، Kunden & Anträge، Postfach)، **Verwaltung** (Krankenkassen، Kundenzuordnung، Provisionen)، و**Erweitert** كقائمة منسدلة (Formulare & Dokumente، Berechtigungen، E-Mail & Versand، Sicherheit، Änderungsverlauf). كل مستخدم يرى فقط ما يملك صلاحيته.
+- **إعداد الشركة خطوة بخطوة:** في صفحة الشركة تظهر 6 خطوات (Stammdaten، Vermittler-ID، Ansprechpartner & Versand، Mitgliedsantrag، Erforderliche Dokumente، Prüfen & Aktivieren) مع حالة كل خطوة وما ينقصها. زر **Einrichtung fortsetzen** ينقلك مباشرة إلى أول خطوة مفتوحة.
+- **التبويبات أصبحت أربعة:** Stammdaten، Vermittler-ID، **Ansprechpartner & Versand** (جهات الاتصال وطريقة الإرسال في صفحة واحدة)، **Formulare & Unterlagen** (النماذج وقواعد المستندات المطلوبة). Berechtigungen وÄnderungsverlauf تحت زر **Erweitert**.
+- **صفحة Übersicht = „Handlungsbedarf":** قائمة مهام فقط بما يحتاج عملاً الآن (طلبات جديدة، قيد المعالجة، مستندات ناقصة، رسائل غير مُسندة، مراجعات Kundenzuordnung، إرسال فاشل...). كل سطر رابط مباشر للصفحة المطلوبة.
+- **الحالات بنص مفهوم:** مثلاً „Bereit zur Prüfung" بدل `bereit`.
+
 ---
 
 ## 1. إضافة شركة تأمين جديدة (Krankenkasse anlegen)
@@ -33,18 +41,18 @@
 
 ## 3. إضافة جهات الاتصال (Kontakte)
 
-1. تبويب **Kontakte** ← نموذج **Ansprechpartner hinzufügen**.
+1. تبويب **Ansprechpartner & Versand** ← نموذج **Ansprechpartner hinzufügen**.
 2. اختر `Rolle`: Allgemeiner Kontakt، Antragseingang، Mitgliedschaft، Familienversicherung، Rückfragen، Fehlende Unterlagen، Provisionen / Abrechnung، Kundenservice.
 3. أدخل الاسم/القسم/الوظيفة وبريداً إلكترونياً أو هاتفاً (أحدهما إلزامي) ← **Hinzufügen**.
 4. التعديل: **Bearbeiten**؛ الإيقاف: **Deaktivieren** (لا حذف – السجل يبقى).
 
-**تحديد مستلم كل نوع رسالة**: تبويب **E-Mail & Versand** ← جدول „Empfänger je Nachrichtenart": اختر لكل من (Neuer Antrag، Rückfrage، Fehlende Unterlagen، Provision / Abrechnung) جهة الاتصال المطلوبة، أو اترك „Automatisch nach Rolle". الطلبات الجديدة **لا تذهب أبداً تلقائياً** إلى جهة الاتصال العامة؛ يلزم Antragseingang أو اختيار صريح أو `Antrags-Adresse` في نفس التبويب.
+**تحديد مستلم كل نوع رسالة**: تبويب **Ansprechpartner & Versand** ← قسم „Versand an die Kasse" ← جدول „Empfänger je Nachrichtenart": اختر لكل من (Neuer Antrag، Rückfrage، Fehlende Unterlagen، Provision / Abrechnung) جهة الاتصال المطلوبة، أو اترك „Automatisch nach Rolle". الطلبات الجديدة **لا تذهب أبداً تلقائياً** إلى جهة الاتصال العامة؛ يلزم Antragseingang أو اختيار صريح أو `Antrags-Adresse` في نفس التبويب.
 
 الصلاحية: `Ansprechpartner und Versand pflegen`.
 
 ## 4. رفع نموذج PDF
 
-1. تبويب **PDF & Formulare** ← أسفل الصفحة **Neue Fassung hochladen**.
+1. تبويب **Formulare & Unterlagen** ← أسفل الصفحة **Neue Fassung hochladen**.
 2. `Formularart` (Mitgliedsantrag، Familienantrag، Bonusantrag، Befreiungsantrag، Einwilligung، Weitere Dokumente)، `Bezeichnung`، `PDF-Typ`:
    - **AcroForm**: PDF فيه حقول قابلة للتعبئة.
    - **Flach / Scan**: PDF بدون حقول – يُعبأ بالإحداثيات. **لا يوجد تعرّف تلقائي على الحقول بالـ OCR**.
@@ -68,7 +76,7 @@
 
 ## 7. تفعيل الشركة
 
-زر **Aktivieren** في أعلى صفحة الشركة يعمل فقط عندما تكتمل كل النقاط:
+بطاقة **Schritt 6 – Prüfen & Aktivieren** في صفحة الشركة، زر **Kasse aktivieren** يعمل فقط عندما تكتمل كل النقاط:
 - Vermittler-ID موجود.
 - مستلم للطلبات الجديدة (عند الإرسال بالبريد) أو عنوان البوابة (عند Portal).
 - Mitgliedsantrag معتمد (freigegeben) وغير منتهي الصلاحية.

@@ -386,6 +386,13 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Tests `GkvKundenerfassungTest` · Status **ACTIVE** nach Merge
 - Folgeauftrag nach PR 456: Vorgangsberechtigung ohne Akteneinsicht (eigene Uploads, Status, Rueckmeldungen `gkv_antrag_verlauf.fuer_erfasser`, Route `admin.gkv.rueckmeldung`), Anti-Enumeration (Mindestdauer, `throttle:gkv-erfassung`, Alarm `verdeckte_treffer`), `Cache::lock` gegen gleichzeitige Doppelerfassung, abgelaufene Dokumente nie wieder gueltig · Tests `GkvVorgangsberechtigungTest`, `GkvParallelErfassungMysqlTest`
 
+### F-117 GKV-UX-Vereinfachung: gruppierte Navigation, gefuehrte Kassen-Einrichtung, Handlungsbedarf
+- S `Gkv\GkvKassenBereitschaft::schritte|naechsterSchritt|fortschritt`; M `Gkv\GkvAntrag::STATUS_TEXT|STATUS_BADGE|GRUPPEN|statusText`
+- C `Gkv\GkvUebersichtController` (Aufgabenliste), `GkvKassenController` (HAUPT_REITER/ERWEITERT_REITER, `versand` -> `kontakte`), `GkvAntragController::index` (`gruppe`), `GkvVerwaltungController` (neu, rein lesend)
+- Routen `admin.gkv.versand`, `admin.gkv.verlauf`; Views `admin/gkv/_nav`, `uebersicht`, `kasse`, `kassen`, `index`, `show`, `versand`, `verlauf`, `kasse/unterlagen`, `kasse/kontakte`, `kasse/formulare`; CSS-Bausteine `.schritt*`, `.aufgabe*`, `.bereich-*`, `.fortschritt` in `components.css`
+- Behoben: Kundenname aus dem Kundenstamm in "Neueste Antraege" fuer Erfasser ohne Akteneinsicht
+- Tests `GkvUxVereinfachungTest` · Status **ACTIVE** nach Merge
+
 ## J. Entfernt / tot
 
 ### F-099 AI-Workflow-Engine

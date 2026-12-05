@@ -2,7 +2,7 @@
 @section('content')
 @php($k = $antrag->customer)
 <div class="page-header">
-    <h1 class="page-title">{{ $antrag->vorgangsnummer }} <span class="badge" style="vertical-align:middle;">{{ $antrag->status }}</span></h1>
+    <h1 class="page-title">{{ $antrag->vorgangsnummer }} <span class="badge {{ \App\Models\Gkv\GkvAntrag::STATUS_BADGE[$antrag->status] ?? '' }}" style="vertical-align:middle;">{{ \App\Models\Gkv\GkvAntrag::statusText($antrag->status) }}</span></h1>
     <div class="page-sub">{{ $antrag->krankenkasse?->name }} ·
         @if($akteSichtbar)
             Kunde <a href="{{ route('admin.customer', $antrag->customer_id) }}">{{ $k?->user?->name }}</a> ({{ $k?->customer_number }})
@@ -266,7 +266,7 @@
         <form method="POST" action="{{ route('admin.gkv.status', $antrag->uuid) }}">
             @csrf
             <div class="field"><label>Neuer Status</label>
-                <select name="status">@foreach($moeglich as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach</select>
+                <select name="status">@foreach($moeglich as $s)<option value="{{ $s }}">{{ \App\Models\Gkv\GkvAntrag::statusText($s) }}</option>@endforeach</select>
             </div>
             <div class="field"><label>Notiz (Pflicht bei abgelehnt/zurückgezogen)</label><textarea name="notiz" rows="2" maxlength="2000"></textarea></div>
             <button class="btn btn-primary btn-sm" type="submit">Status setzen</button>
@@ -321,7 +321,7 @@
             <div style="font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);@if($v['rueckmeldung'])border-left:3px solid var(--status-info);padding-inline-start:8px;@endif">
                 <span class="muted">{{ $v['at']?->lokal()->format('d.m.Y H:i') }}</span>
                 <strong>{{ $v['rueckmeldung'] ? 'Rückmeldung' : $v['aktion'] }}</strong>
-                @if($v['zu']) {{ $v['von'] ?? '–' }} → {{ $v['zu'] }} @endif
+                @if($v['zu']) {{ $v['von'] ? \App\Models\Gkv\GkvAntrag::statusText($v['von']) : '–' }} → {{ \App\Models\Gkv\GkvAntrag::statusText($v['zu']) }} @endif
                 @if($v['notiz'])<div class="muted">{{ $v['notiz'] }}</div>@endif
             </div>
         @endforeach

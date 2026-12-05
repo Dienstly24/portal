@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @section('content')
 <h1 class="page-title">Formulare &amp; Dokumente</h1>
-<div class="page-sub">Stand der Kassenformulare. Hochladen, testen und freigeben im Reiter „PDF &amp; Formulare" der jeweiligen Kasse.</div>
+<div class="page-sub">Stand der Kassenformulare. Hochladen, testen und freigeben im Reiter „Formulare &amp; Unterlagen" der jeweiligen Kasse.</div>
 @include('admin.gkv._nav')
 @php($arten = \App\Models\Gkv\GkvFormular::ARTEN)
 <div class="card" style="overflow-x:auto;">

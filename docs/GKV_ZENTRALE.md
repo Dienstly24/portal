@@ -13,13 +13,15 @@ Bedienung fuer den Betrieb: `ANLEITUNG_GKV_AR.md` (12 Schritte).
 | Uebersicht (rollenabhaengig) | `admin.gkv.uebersicht` `/admin/gkv` | `gkv.view` |
 | Krankenkassen (Karten, Suche, Filter) | `admin.gkv.kassen` | `gkv.view` |
 | Kasse anlegen | `admin.gkv.kassen.create/.store` | `gkv.manage_companies` |
-| Kassen-Akte, 7 Reiter | `admin.gkv.kasse.show` `/krankenkassen/{id}/{tab?}` | `gkv.view`; Berechtigungen nur admin; Verlauf `manage_companies` oder `manage_vermittler_id` |
+| Kassen-Akte, 4 Haupt-Reiter + Erweitert (seit UX 05.12.2026) | `admin.gkv.kasse.show` `/krankenkassen/{id}/{tab?}` | `gkv.view`; Berechtigungen nur admin; Verlauf `manage_companies` oder `manage_vermittler_id` |
 | Kunden & Antraege | `admin.gkv.index` `/admin/gkv/antraege` (vorher `/admin/gkv`) | `gkv.view`; Anlegen `gkv.create_application` |
 | Postfach | `admin.gkv.postfach` | `gkv.manage_postfach` (vorher Rolle admin/manager) |
 | Formulare & Dokumente | `admin.gkv.formulare` | `gkv.view` |
 | Provisionen | `admin.gkv.provisionen.*` | `gkv.manage_provisions`; Bestaetigen/Ablehnen `gkv.confirm_provisions` |
 | Einstellungen (Rechte, Beschaeftigungsart) | `admin.gkv.einstellungen` | admin |
 | Sicherheit | `admin.gkv.sicherheit` | admin |
+| E-Mail & Versand (alle Kassen, nur lesend) | `admin.gkv.versand` `/admin/gkv/versand` | `gkv.manage_contacts` |
+| Aenderungsverlauf (alle Kassen, nur lesend) | `admin.gkv.verlauf` `/admin/gkv/aenderungen` | `manage_companies` oder `manage_vermittler_id` |
 
 **Auswertungen** fehlen bewusst in der Navigation: sie kommen in Phase 5;
 ein Platzhalter-Reiter waere eine Behauptung.
@@ -27,6 +29,48 @@ ein Platzhalter-Reiter waere eine Behauptung.
 Seitenleiste: eigener Punkt **GKV** in der Gruppe "Kunden" nach
 "Vertraege", nur mit `gkv.view` (Grenze in `AdminNavigationTest` begruendet
 von 16 auf 17 angehoben). Der Link in der Vertragsliste ist entfernt.
+
+## Bedienung (UX-Vereinfachung 05.12.2026)
+
+Ziel des Auftrags: ein Admin richtet eine Kasse ohne Suchen ein, ein
+Mitarbeiter findet seine taeglichen Aufgaben sofort. Keine Funktion
+entfernt, keine Rechte geaendert, keine Datenbank-Aenderung.
+
+**Navigation** (`admin/gkv/_nav`), drei Gruppen, je Punkt nur mit Recht:
+
+| Gruppe | Punkte |
+|---|---|
+| Taegliche Arbeit | Uebersicht, Neuer Antrag (`gkv.create_application`), Kunden & Antraege, Postfach (`gkv.manage_postfach`) |
+| Verwaltung | Krankenkassen, Kundenzuordnung (`darfZuordnungSehen`), Provisionen (`gkv.manage_provisions`) |
+| Erweitert (Aufklapp-Menue) | Formulare & Dokumente, Berechtigungen (admin), E-Mail & Versand (`gkv.manage_contacts`), Sicherheit (admin), Aenderungsverlauf (`manage_companies`/`manage_vermittler_id`) |
+
+**Gefuehrte Kassen-Einrichtung** (`GkvKassenBereitschaft::schritte`):
+
+| Schritt | Pflicht | erledigt, wenn | Ziel |
+|---|---|---|---|
+| 1 Stammdaten | ja | Name vorhanden (IK-Nummer nur Hinweis) | Reiter Stammdaten |
+| 2 Vermittler-ID | ja | Firmen-ID hinterlegt | Reiter Vermittler-ID |
+| 3 Ansprechpartner & Versand | ja | Empfaenger neuer Antraege bzw. Portal-Adresse | Reiter Ansprechpartner & Versand `#versand` |
+| 4 Mitgliedsantrag (PDF) | ja | freigegebene, nicht abgelaufene Fassung | Reiter Formulare & Unterlagen |
+| 5 Erforderliche Dokumente | nein | Regeln festgelegt (ohne Regel wird nichts verlangt) | Reiter Formulare & Unterlagen `#unterlagen` |
+| 6 Pruefen & Aktivieren | ja | Kasse aktiv | Karte "Schritt 6" auf der Akte |
+
+Schritte 2-4 lesen exakt die Pruefungen von `maengel()` (die Regel fuer
+das Aktivieren) - beide koennen sich nicht widersprechen (Test). Der Knopf
+"Einrichtung fortsetzen" springt zum ersten offenen Schritt; die
+Kassenliste und die Uebersicht zeigen den Fortschritt je Kasse.
+
+**Uebersicht "Handlungsbedarf"**: Kassen unvollstaendig, neue Antraege,
+Antraege in Bearbeitung, fehlende Unterlagen (ohne Akteneinsicht nur
+EIGENE Anhaenge - wie auf der Antragsseite; geprueft werden hoechstens 150
+offene Antraege), nicht zugeordnete Mails, offene Kundenzuordnungen,
+fehlgeschlagener Versand, ungetestete Formulare, Sicherheitsalarme. Ein
+Punkt erscheint nur mit Recht und mit offener Arbeit. Die Matrix "Antraege
+je Kasse und Status" (admin) ist eingeklappt.
+
+**Status** erscheinen als Klartext (`GkvAntrag::STATUS_TEXT`), die
+Antragsliste filtert nach Arbeitsgruppen (`?gruppe=neu|bearbeitung|offen`)
+oder genau einem Status.
 
 ## Rechte (`App\Services\Gkv\GkvBerechtigung`)
 
