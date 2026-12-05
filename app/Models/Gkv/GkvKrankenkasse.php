@@ -12,6 +12,8 @@ use Illuminate\Support\Str;
  * Krankenkasse der Universal-Engine: alles Kassenspezifische steht in
  * `config` (JSON) und in den Zeilen der Kasse - nie im Code.
  * @property array<string, mixed>|null $config
+ * @property array<string, array<string, mixed>>|null $stammdaten_quelle
+ * @property array<string, mixed>|null $abgleich
  */
 class GkvKrankenkasse extends Model
 {
@@ -19,7 +21,7 @@ class GkvKrankenkasse extends Model
 
     public const VERSANDWEGE = ['email', 'portal', 'post'];
 
-    protected $fillable = ['name', 'kurzname', 'ik_nummer', 'anschrift', 'website', 'telefon', 'email_allgemein', 'notiz_intern', 'versandweg', 'antrag_email', 'portal_url', 'zustaendig_user_id', 'config'];
+    protected $fillable = ['name', 'kurzname', 'ik_nummer', 'anschrift', 'website', 'telefon', 'fax', 'email_allgemein', 'notiz_intern', 'versandweg', 'antrag_email', 'portal_url', 'zustaendig_user_id', 'config'];
 
     /** Nachrichtenarten, fuer die je Kasse ein Kontakt bestimmt wird (config.routing). */
     public const NACHRICHTENARTEN = [
@@ -37,12 +39,18 @@ class GkvKrankenkasse extends Model
 
     protected function casts(): array
     {
-        return ['config' => 'array', 'aktiv' => 'boolean'];
+        return ['config' => 'array', 'aktiv' => 'boolean', 'stammdaten_quelle' => 'array', 'abgleich' => 'array', 'auto_abgleich' => 'boolean'];
     }
 
     protected static function booted(): void
     {
         static::creating(fn (self $k) => $k->uuid = $k->uuid ?: (string) Str::uuid());
+    }
+
+    /** @return HasMany<GkvDokumentFund, $this> */
+    public function dokumentFunde(): HasMany
+    {
+        return $this->hasMany(GkvDokumentFund::class, 'krankenkasse_id');
     }
 
     /** @return HasMany<GkvTarif, $this> */

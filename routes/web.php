@@ -94,6 +94,7 @@ use App\Http\Controllers\WebsiteController;
 use App\Http\Controllers\WebsiteInquiryController;
 use App\Http\Middleware\GkvApiUeberwachung;
 use App\Http\Middleware\HealthToken;
+use App\Services\Gkv\GkvStammdatenAbgleich;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', HomeController::class)->name('home');
@@ -1378,11 +1379,17 @@ Route::middleware(['auth', 'role:admin,manager,support,employee', 'can:gkv.view'
             Route::post('/deaktivieren', [GkvKassenController::class, 'deaktivieren'])->name('deaktivieren');
             Route::post('/tarife', [GkvKassenController::class, 'tarif'])->name('tarif');
             Route::post('/tarife/{tarif}/umschalten', [GkvKassenController::class, 'tarifUmschalten'])->name('tarif.umschalten')->whereNumber('tarif');
+            // Automatische Beschaffung (Spezifikation 05.12.2026): Auswahl + offizielle Werte uebernehmen
+            Route::post('/automatik', [GkvKassenController::class, 'automatik'])->name('automatik');
+            Route::post('/stammdaten/uebernehmen/{feld}', [GkvKassenController::class, 'vorschlagUebernehmen'])->name('vorschlag')
+                ->whereIn('feld', array_keys(GkvStammdatenAbgleich::FELDER));
         });
+        Route::post('/jetzt-pruefen', [GkvKassenController::class, 'jetztPruefen'])->middleware('throttle:6,60')->name('pruefen');
         Route::middleware('can:gkv.manage_contacts')->group(function () {
             Route::post('/kontakte', [GkvKassenController::class, 'kontaktAnlegen'])->name('kontakt');
             Route::put('/kontakte/{kontakt}', [GkvKassenController::class, 'kontaktAendern'])->name('kontakt.update')->whereNumber('kontakt');
             Route::post('/kontakte/{kontakt}/umschalten', [GkvKassenController::class, 'kontaktUmschalten'])->name('kontakt.umschalten')->whereNumber('kontakt');
+            Route::delete('/kontakte/{kontakt}', [GkvKassenController::class, 'kontaktLoeschen'])->name('kontakt.loeschen')->whereNumber('kontakt');
             Route::put('/versand', [GkvKassenController::class, 'versand'])->name('versand');
         });
         Route::put('/unterlagen', [GkvKassenController::class, 'unterlagen'])->middleware('can:gkv.manage_companies')->name('unterlagen');
@@ -1394,6 +1401,8 @@ Route::middleware(['auth', 'role:admin,manager,support,employee', 'can:gkv.view'
             Route::get('/fassungen/{version}/probelauf', [GkvFormulareController::class, 'probelauf'])->name('probelauf')->whereNumber('version');
             Route::post('/fassungen/{version}/test', [GkvFormulareController::class, 'test'])->name('test')->whereNumber('version');
             Route::post('/fassungen/{version}/freigeben', [GkvFormulareController::class, 'freigeben'])->name('fassung.freigeben')->whereNumber('version');
+            Route::get('/funde/{fund}/datei', [GkvFormulareController::class, 'fundDatei'])->name('fund.datei')->whereNumber('fund');
+            Route::post('/funde/{fund}/verwerfen', [GkvFormulareController::class, 'fundVerwerfen'])->name('fund.verwerfen')->whereNumber('fund');
         });
         // Zuletzt: Akte mit Reiter (sonst verdeckt {tab} die Aktionen oben)
         Route::get('/{tab?}', [GkvKassenController::class, 'show'])->name('show')

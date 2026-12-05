@@ -24,6 +24,7 @@ class KasseStammdatenRequest extends FormRequest
             'anschrift' => 'nullable|string|max:255',
             'website' => 'nullable|url:https|max:255',
             'telefon' => ['nullable', 'string', 'max:50', 'regex:/^[0-9 +()\/-]+$/'],
+            'fax' => ['nullable', 'string', 'max:60', 'regex:/^[0-9 +()\/-]+$/'],
             'email_allgemein' => 'nullable|email|max:190',
             'notiz_intern' => 'nullable|string|max:5000',
             'config' => 'nullable|string|max:5000',
@@ -35,7 +36,7 @@ class KasseStammdatenRequest extends FormRequest
     public function attributes(): array
     {
         return ['name' => 'Name', 'kurzname' => 'Kurzname', 'ik_nummer' => 'IK-Nummer', 'anschrift' => 'Anschrift',
-            'website' => 'Website', 'telefon' => 'Telefon', 'email_allgemein' => 'E-Mail', 'logo' => 'Logo'];
+            'website' => 'Website', 'telefon' => 'Telefon', 'fax' => 'Fax', 'email_allgemein' => 'E-Mail', 'logo' => 'Logo'];
     }
 
     /**

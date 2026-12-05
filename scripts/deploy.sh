@@ -54,6 +54,10 @@ php artisan tickets:attachments-private || true
 #     gepflegten Inhalte).
 php artisan db:seed --class=ServicePageSeeder --force || true
 
+# 4c2) GKV: gepflegte Kassenliste einlesen (idempotent, KEIN Netzabruf,
+#      fehlende Kassen entstehen INAKTIV und OHNE automatische Beschaffung).
+php artisan gkv:kassenliste-einlesen || true
+
 # 4d) Storage-Symlink public/storage -> storage/app/public sicherstellen.
 #     Ohne ihn liefern die relativen /storage/...-URLs (Medienbibliothek,
 #     Leistungsseiten-Bilder, Marken-Assets) auf einem frisch ausgecheckten

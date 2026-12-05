@@ -4,6 +4,7 @@
     <div class="field"><label>Kurzname</label><input type="text" name="kurzname" maxlength="40" value="{{ old('kurzname', $kasse?->kurzname) }}"></div>
     <div class="field"><label>IK-Nummer (9 Ziffern)</label><input type="text" name="ik_nummer" inputmode="numeric" maxlength="9" value="{{ old('ik_nummer', $kasse?->ik_nummer) }}"></div>
     <div class="field"><label>Telefon</label><input type="text" name="telefon" maxlength="50" value="{{ old('telefon', $kasse?->telefon) }}"></div>
+    <div class="field"><label>Fax</label><input type="text" name="fax" maxlength="60" value="{{ old('fax', $kasse?->fax) }}"></div>
     <div class="field"><label>Allgemeine E-Mail</label><input type="email" name="email_allgemein" maxlength="190" value="{{ old('email_allgemein', $kasse?->email_allgemein) }}"></div>
 </div>
 <div class="field"><label>Anschrift</label><input type="text" name="anschrift" maxlength="255" value="{{ old('anschrift', $kasse?->anschrift) }}"></div>

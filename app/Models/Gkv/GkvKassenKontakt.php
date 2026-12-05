@@ -19,7 +19,7 @@ class GkvKassenKontakt extends Model
         'kundenservice' => 'Kundenservice',
     ];
 
-    protected $fillable = ['krankenkasse_id', 'name', 'abteilung', 'funktion', 'email', 'telefon', 'rolle', 'region', 'aktiv', 'notiz'];
+    protected $fillable = ['krankenkasse_id', 'name', 'vorname', 'nachname', 'abteilung', 'funktion', 'email', 'telefon', 'mobil', 'fax', 'rolle', 'region', 'aktiv', 'notiz'];
 
     protected function casts(): array
     {

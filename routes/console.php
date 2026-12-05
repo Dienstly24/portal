@@ -257,3 +257,7 @@ Schedule::command('social:refresh-insights')->everySixHours()->withoutOverlappin
 Schedule::command('registrierungen:aufraeumen')->dailyAt('03:40');
 // Papierkorb der doppelten Dokumente: nach 30 Tagen endgueltig (KI-128).
 Schedule::command('dokumente:papierkorb-leeren')->dailyAt('03:50');
+// GKV (Betreiber-Spezifikation 05.12.2026): nur AUSGEWAEHLTE Kassen, je Kasse
+// hoechstens alle 3 Monate (GKV_PRUEF_INTERVALL_MONATE). Ohne faellige Kasse
+// genau eine Abfrage, kein Netzabruf.
+Schedule::command('gkv:kassen-abgleich')->dailyAt('05:25')->withoutOverlapping();

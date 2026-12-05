@@ -393,6 +393,12 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Behoben: Kundenname aus dem Kundenstamm in "Neueste Antraege" fuer Erfasser ohne Akteneinsicht
 - Tests `GkvUxVereinfachungTest` · Status **ACTIVE** nach Merge
 
+### F-118 GKV: selektive, automatisierte Krankenkassen-Verwaltung
+- S `Gkv\GkvWebAbruf` (sicherer Abruf), `GkvStammdatenAbgleich` (Liste, Impressum, Logo, Pruefstand), `GkvDokumentSuche` (drei Arten, HEAD/ETag/Hash), `GkvKassenAutomatik` (Auswahl, Intervall, Lauf, Status, Glocke)
+- M `Gkv\GkvDokumentFund`; Job `GkvKassenAbgleichJob`; Befehle `gkv:kassen-abgleich` (taeglich, je Kasse alle 3 Monate), `gkv:kassenliste-einlesen` (Deploy)
+- Routen `admin.gkv.kasse.automatik|pruefen|vorschlag|kontakt.loeschen|fund.datei|fund.verwerfen`; Views `admin/gkv/_kasse_automatik_status`, `kasse/stammdaten|formulare|kontakte`, `kassen`
+- Tests `GkvKassenAutomatisierungTest` · Status **ACTIVE** nach Merge
+
 ## J. Entfernt / tot
 
 ### F-099 AI-Workflow-Engine

@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
 class GkvKassenService
 {
     /** Felder der Stammdaten, die verglichen und protokolliert werden. */
-    public const STAMMDATEN = ['name', 'kurzname', 'ik_nummer', 'anschrift', 'website', 'telefon', 'email_allgemein', 'notiz_intern', 'config'];
+    public const STAMMDATEN = ['name', 'kurzname', 'ik_nummer', 'anschrift', 'website', 'telefon', 'fax', 'email_allgemein', 'notiz_intern', 'config'];
 
     public const VERSAND = ['versandweg', 'antrag_email', 'portal_url', 'zustaendig_user_id'];
 
@@ -160,8 +160,14 @@ class GkvKassenService
     public function kontaktSpeichern(GkvKrankenkasse $kasse, User $user, array $daten, ?GkvKassenKontakt $kontakt = null): GkvKassenKontakt
     {
         GkvBerechtigung::pruefe($user, 'gkv.manage_contacts');
-        $felder = ['name', 'abteilung', 'funktion', 'email', 'telefon', 'rolle', 'region', 'notiz'];
+        $felder = ['name', 'vorname', 'nachname', 'abteilung', 'funktion', 'email', 'telefon', 'mobil', 'fax', 'rolle', 'region', 'notiz'];
         $daten = array_intersect_key($daten, array_flip($felder));
+        // Anzeigename aus Vor- und Nachname (die Spalte `name` lesen Versand
+        // und Listen weiterhin); ohne beide bleibt ein frei eingetragener Name.
+        $voll = trim(trim((string) ($daten['vorname'] ?? '')).' '.trim((string) ($daten['nachname'] ?? '')));
+        if ($voll !== '') {
+            $daten['name'] = $voll;
+        }
         if ($kontakt === null) {
             $kontakt = GkvKassenKontakt::create($daten + ['krankenkasse_id' => $kasse->id, 'aktiv' => true]);
             $this->log($kasse, $user, 'kontakt', 'angelegt', null, $this->auszug($kontakt, $felder), null, $kontakt->id);
@@ -180,6 +186,36 @@ class GkvKassenService
         }
 
         return $kontakt;
+    }
+
+    /**
+     * Ansprechpartner LOESCHEN (nur manage_contacts, nur von Hand - das System
+     * legt nie Kontakte an, aendert oder loescht sie). Ein Verweis im
+     * Versand-Routing wird mit entfernt; der Aenderungsverlauf behaelt die
+     * Angaben (wer, wann, was).
+     */
+    public function kontaktLoeschen(GkvKrankenkasse $kasse, User $user, GkvKassenKontakt $kontakt): void
+    {
+        GkvBerechtigung::pruefe($user, 'gkv.manage_contacts');
+        if ((int) $kontakt->krankenkasse_id !== (int) $kasse->id) {
+            throw new GkvFehler('Der Kontakt gehört nicht zu dieser Kasse.');
+        }
+        $felder = ['name', 'vorname', 'nachname', 'abteilung', 'funktion', 'email', 'telefon', 'mobil', 'fax', 'rolle'];
+        DB::transaction(function () use ($kasse, $user, $kontakt, $felder) {
+            $config = $kasse->config ?? [];
+            $routing = array_filter((array) ($config['routing'] ?? []), fn ($id) => (int) $id !== (int) $kontakt->id);
+            if ($routing !== ($config['routing'] ?? [])) {
+                if ($routing === []) {
+                    unset($config['routing']);
+                } else {
+                    $config['routing'] = $routing;
+                }
+                $kasse->config = $config === [] ? null : $config;
+                $kasse->save();
+            }
+            $this->log($kasse, $user, 'kontakt', 'geloescht', $this->auszug($kontakt, $felder), null, null, $kontakt->id);
+            $kontakt->delete();
+        });
     }
 
     public function kontaktUmschalten(GkvKrankenkasse $kasse, User $user, GkvKassenKontakt $kontakt): void
