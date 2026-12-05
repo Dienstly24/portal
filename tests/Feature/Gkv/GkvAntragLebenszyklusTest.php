@@ -22,7 +22,6 @@ class GkvAntragLebenszyklusTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['dienstly24.vermittler_id_default' => 'D24-TEST']);
         $this->service = app(GkvAntragService::class);
     }
 

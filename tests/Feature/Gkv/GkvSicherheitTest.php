@@ -24,7 +24,6 @@ class GkvSicherheitTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['dienstly24.vermittler_id_default' => 'D24-TEST']);
         $this->admin = User::factory()->create(['role' => 'admin']);
     }
 

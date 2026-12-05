@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Gkv;
 
+use App\Models\Gkv\GkvBenutzerRecht;
 use App\Models\User;
 use App\Services\Gkv\GkvAntragService;
 use App\Services\Gkv\GkvFehler;
@@ -16,7 +17,6 @@ class GkvRechteTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['dienstly24.vermittler_id_default' => 'D24-TEST']);
     }
 
     public function test_ohne_recht_erstellen_kein_antrag(): void
@@ -57,6 +57,14 @@ class GkvRechteTest extends TestCase
         } catch (GkvFehler) {
         }
         $this->recht($ma->id, $kasse->id, true, false, true);
+        // Seit der GKV-Zentrale (05.12.2026) gehoert zusaetzlich das GLOBALE
+        // Recht dazu - das Kassenrecht allein genuegt nicht mehr.
+        try {
+            $svc->statusWechseln($a, 'genehmigt', $ma);
+            $this->fail('genehmigen ohne globales Recht gkv.review_application');
+        } catch (GkvFehler) {
+        }
+        GkvBenutzerRecht::create(['user_id' => $ma->id, 'recht' => 'gkv.review_application']);
         $svc->statusWechseln($a, 'genehmigt', $ma);
 
         $this->expectException(GkvFehler::class);

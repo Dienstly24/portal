@@ -5,7 +5,6 @@ namespace App\Services\Gkv;
 use App\Mail\GkvAntragMail;
 use App\Models\Gkv\GkvAntrag;
 use App\Models\Gkv\GkvAntragNachricht;
-use App\Models\Gkv\GkvKassenKontakt;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -23,10 +22,15 @@ class GkvVersandService
 
     public function empfaenger(GkvAntrag $antrag): ?string
     {
-        $kontakt = GkvKassenKontakt::where('krankenkasse_id', $antrag->krankenkasse_id)
-            ->where('rolle', 'antragseingang')->where('aktiv', true)->whereNotNull('email')->orderBy('id')->value('email');
+        // Empfaenger je Nachrichtenart aus den Kassen-Einstellungen
+        // ("E-Mail & Versand"), sonst Kontakt "Antragseingang", sonst die
+        // Rueckfall-Adresse der Kasse.
+        $kasse = $antrag->krankenkasse;
+        if (! $kasse) {
+            return null;
+        }
 
-        return $kontakt ?: ($antrag->krankenkasse?->antrag_email ?: null);
+        return $kasse->kontaktFuer('antrag')->email ?? ($kasse->antrag_email ?: null);
     }
 
     public function senden(GkvAntrag $antrag, User $user): GkvAntrag

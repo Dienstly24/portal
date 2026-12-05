@@ -26,6 +26,14 @@ class GkvVermittlernummer extends Model
 
     protected static function booted(): void
     {
+        // Seit 05.12.2026 nur noch EINE Unternehmens-ID je Kasse: neue
+        // persoenliche IDs entstehen nicht mehr (Altzeilen bleiben lesbar,
+        // werden aber nirgends mehr verwendet).
+        static::creating(function (self $n) {
+            if ($n->inhaber_type !== 'firma') {
+                throw new InvalidArgumentException('Persoenliche Vermittler-IDs gibt es nicht mehr - die ID gehoert der Kasse.');
+            }
+        });
         static::saving(function (self $n) {
             if (! in_array($n->inhaber_type, self::TYPEN, true)) {
                 throw new InvalidArgumentException('Unbekannter Inhabertyp: '.$n->inhaber_type);

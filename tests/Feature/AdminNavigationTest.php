@@ -91,7 +91,8 @@ class AdminNavigationTest extends TestCase
 
         // "Berichte & Analyse" steht seit 26.11.2026 neben den Vertraegen
         // (Betreiber-Auftrag: in den Einstellungen sah sie niemand).
-        $this->assertSame(['kunden', 'interessenten', 'vertraege', 'aenderungen'], $keys($groups['kunden']));
+        // "GKV" seit 05.12.2026 (GKV-Zentrale, eigener Arbeitsbereich).
+        $this->assertSame(['kunden', 'interessenten', 'vertraege', 'gkv', 'aenderungen'], $keys($groups['kunden']));
         $this->assertSame(['eingang', 'anforderungen', 'signaturen'], $keys($groups['dokumente']));
         // Die Kanal-Punkte kommen aus der DATENBANK, nicht aus dem Code:
         // "Kundenchat" ist der Portal-Kanal, jeder weitere aktive Kanal
@@ -207,7 +208,14 @@ class AdminNavigationTest extends TestCase
         //
         // Zurueck auf 16 seit 27.11.2026: die Berichte sind jetzt Reiter
         // INNERHALB der Vertraege (ein Bereich statt zwei Menuepunkte).
-        $this->assertLessThanOrEqual(16, $sichtbar);
+        //
+        // 17 seit 05.12.2026 (Betreiber-Auftrag "GKV Management System"):
+        // die GKV-Zentrale ist ausdruecklich als EIGENER Menuepunkt bestellt
+        // - Krankenkassen, Antraege, Kassen-Postfach, Formulare und
+        // Provisionen sind ein eigener Arbeitsbereich mit eigenen Rechten,
+        // als Link versteckt in der Vertragsliste fand ihn niemand. Wieder
+        // um genau EINS angehoben; der Punkt erscheint nur mit gkv.view.
+        $this->assertLessThanOrEqual(17, $sichtbar);
     }
 
     // ------------------------------------------------- Badges (Fall 5-7)

@@ -23,7 +23,6 @@ class GkvProvisionTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
-        config(['dienstly24.vermittler_id_default' => 'D24-TEST']);
         $this->admin = User::factory()->create(['role' => 'admin']);
     }
 

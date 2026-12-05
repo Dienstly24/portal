@@ -2,7 +2,9 @@
 
 namespace App\Models\Gkv;
 
+use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class GkvFormularTest extends Model
 {
@@ -15,5 +17,11 @@ class GkvFormularTest extends Model
     protected function casts(): array
     {
         return ['leere_felder' => 'array'];
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'getestet_von');
     }
 }

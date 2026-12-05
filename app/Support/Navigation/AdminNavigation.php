@@ -216,9 +216,12 @@ final class AdminNavigation
             // EIN Bereich (Betreiber-Auftrag 27.11.2026): Analyse, Monats-
             // uebersicht und Neukunden sind Reiter der Vertraege, kein
             // eigener Menuepunkt - der Punkt bleibt auf allen markiert.
-            // GKV-Antraege (04.12.2026) sind ebenfalls Teil dieses Bereichs
-            // (Link in der Vertragsliste) - kein 17. Menuepunkt.
-            ['vertraege', 'Verträge', 'admin.contracts', 'contract', ['admin.contracts*', 'admin.contract.*', 'admin.reports*', 'admin.gkv.*']],
+            ['vertraege', 'Verträge', 'admin.contracts', 'contract', ['admin.contracts*', 'admin.contract.*', 'admin.reports*']],
+            // GKV-Zentrale (Betreiber-Auftrag 05.12.2026): eigener Menuepunkt
+            // statt Link in der Vertragsliste - Kassen, Antraege, Postfach,
+            // Formulare und Provisionen sind ein eigener Arbeitsbereich.
+            // Nur mit dem Recht gkv.view (Partner/Kunden nie).
+            ...(Gate::allows('gkv.view') ? [['gkv', 'GKV', 'admin.gkv.uebersicht', 'health', ['admin.gkv.*']]] : []),
             ['aenderungen', 'Änderungsanträge', 'admin.change_requests', 'change', ['admin.change_requests*', 'admin.change_notifications*'], 'change_requests'],
         ]));
     }

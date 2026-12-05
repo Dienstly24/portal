@@ -25,7 +25,6 @@ class GkvOberflaecheTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
-        config(['dienstly24.vermittler_id_default' => 'D24-TEST']);
     }
 
     public function test_mitarbeiter_legt_an_sieht_akte_und_wechselt_status(): void
@@ -65,13 +64,19 @@ class GkvOberflaecheTest extends TestCase
         $manager = $this->staff('manager');
         $kasse = GkvKrankenkasse::first() ?? $this->kasse();
 
-        foreach (['admin.gkv.kassen', 'admin.gkv.sicherheit', 'admin.gkv.postfach', 'admin.gkv.provisionen.index'] as $r) {
+        foreach (['admin.gkv.sicherheit', 'admin.gkv.einstellungen', 'admin.gkv.postfach', 'admin.gkv.provisionen.index'] as $r) {
             $this->actingAs($admin)->get(route($r))->assertOk();
             $this->assertGesperrt($this->actingAs($ma)->get(route($r)));
         }
         $this->actingAs($admin)->get(route('admin.gkv.kasse.show', $kasse->id))->assertOk();
         $this->actingAs($manager)->get(route('admin.gkv.postfach'))->assertOk();
-        $this->assertGesperrt($this->actingAs($manager)->get(route('admin.gkv.kassen')));
+        // Seit der GKV-Zentrale (05.12.2026) SEHEN Mitarbeiter die Kassen
+        // (sie waehlen sie im Antrag) - aendern koennen sie nichts.
+        $this->actingAs($ma)->get(route('admin.gkv.kassen'))->assertOk()->assertDontSee('Krankenkasse anlegen');
+        $this->actingAs($ma)->get(route('admin.gkv.kasse.show', [$kasse->id, 'vermittler']))->assertOk()->assertDontSee('name="vermittler_id"', false);
+        $this->assertGesperrt($this->actingAs($ma)->get(route('admin.gkv.kassen.create')));
+        $this->assertGesperrt($this->actingAs($ma)->get(route('admin.gkv.kasse.show', [$kasse->id, 'berechtigungen'])));
+        $this->assertGesperrt($this->actingAs($manager)->get(route('admin.gkv.einstellungen')));
         $this->assertGesperrt($this->actingAs($manager)->get(route('admin.gkv.provisionen.index')));
         $this->assertGesperrt($this->actingAs(User::factory()->create(['role' => 'partner']))->get(route('admin.gkv.index')));
     }
@@ -87,18 +92,18 @@ class GkvOberflaecheTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'admin']);
         $ma = $this->staffOhneRechte();
-        $kasse = $this->kasse();
+        $kasse = $this->kasse(['vermittler_id' => null]);
 
         $this->actingAs($admin)->post(route('admin.gkv.kasse.rechte', $kasse->id), ['rechte' => [$ma->id => ['erstellen' => 1]]])->assertSessionHas('success');
         $this->assertTrue(GkvRechte::darf($ma, $kasse->id, 'erstellen'));
         $this->assertFalse(GkvRechte::darf($ma, $kasse->id, 'senden'));
 
-        $this->actingAs($admin)->post(route('admin.gkv.kasse.nummer', $kasse->id), ['inhaber_type' => 'firma', 'vermittler_id' => 'FIRMA-1'])->assertSessionHas('success');
+        $this->actingAs($admin)->post(route('admin.gkv.kasse.vermittler', $kasse->id), ['vermittler_id' => 'FIRMA-1'])->assertSessionHas('success');
         $antrag = app(GkvAntragService::class)->anlegen($ma, $this->kunde($ma), $kasse);
         $this->assertSame('FIRMA-1', $antrag->vermittler_id_used);
 
         $this->actingAs($admin)->post(route('admin.gkv.kasse.kontakt', $kasse->id), ['rolle' => 'antragseingang', 'email' => 'a@kasse.example'])->assertSessionHas('success');
-        $this->actingAs($admin)->put(route('admin.gkv.kasse.update', $kasse->id), ['name' => $kasse->name, 'versandweg' => 'email', 'config' => '{"provision_spalten":{"betrag":"Summe"}}', 'aktiv' => 1])->assertSessionHas('success');
+        $this->actingAs($admin)->put(route('admin.gkv.kasse.stammdaten', $kasse->id), ['name' => $kasse->name, 'config' => '{"provision_spalten":{"betrag":"Summe"}}'])->assertSessionHas('success');
         $this->assertSame(['provision_spalten' => ['betrag' => 'Summe']], $kasse->fresh()->config);
     }
 
@@ -109,15 +114,15 @@ class GkvOberflaecheTest extends TestCase
         $datei = UploadedFile::fake()->createWithContent('antrag.pdf', GkvPdfFixture::acroform());
 
         $this->actingAs($admin)->post(route('admin.gkv.kasse.formular', $kasse->id), [
-            'bezeichnung' => 'Mitgliedsantrag', 'pdf' => $datei, 'pdf_typ' => 'acroform',
+            'form_type' => 'mitgliedsantrag', 'bezeichnung' => 'Mitgliedsantrag', 'pdf' => $datei, 'pdf_typ' => 'acroform',
             'field_mapping' => json_encode(GkvPdfFixture::mapping()),
         ])->assertSessionHas('success');
         $v = GkvFormularVersion::firstOrFail();
 
-        $this->actingAs($admin)->post(route('admin.gkv.kasse.aktivieren', [$kasse->id, $v->id]))->assertSessionHas('error');
+        $this->actingAs($admin)->post(route('admin.gkv.kasse.fassung.freigeben', [$kasse->id, $v->id]))->assertSessionHas('error');
         $this->actingAs($admin)->get(route('admin.gkv.kasse.probelauf', [$kasse->id, $v->id]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->actingAs($admin)->post(route('admin.gkv.kasse.test', [$kasse->id, $v->id]), ['ergebnis' => 'ok'])->assertSessionHas('success');
-        $this->actingAs($admin)->post(route('admin.gkv.kasse.aktivieren', [$kasse->id, $v->id]))->assertSessionHas('success');
+        $this->actingAs($admin)->post(route('admin.gkv.kasse.fassung.freigeben', [$kasse->id, $v->id]))->assertSessionHas('success');
         $this->assertSame($v->id, (int) $v->formular->fresh()->aktive_version_id);
     }
 

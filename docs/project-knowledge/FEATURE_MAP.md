@@ -361,7 +361,7 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Test `BeschaeftigungArbeitgeberTest` · Status **ACTIVE** (06.12.2026) · Issue KI-148
 
 ### F-113 GKV-Modul Phase 1: Kassen, Vermittler-IDs, Antrags-Lebenszyklus
-- S `App\Services\Gkv\GkvAntragService` (einziger Schreibweg fuer Status/Zuweisung), `VermittlerIdResolver` (eigene ID > Firmen-ID > `config('dienstly24.vermittler_id_default')` > Fehler); M `Gkv\GkvKrankenkasse`, `GkvTarif`, `GkvVermittlernummer`, `GkvAntrag` (Scope `sichtbarFuer`), `GkvAntragVerlauf`, `GkvAntragZuweisung`, `KundenZugriff`; Config `config/dienstly24.php`
+- S `App\Services\Gkv\GkvAntragService` (einziger Schreibweg fuer Status/Zuweisung), `VermittlerIdResolver` (seit 05.12.2026 nur Firmen-ID je Kasse, siehe F-115); M `Gkv\GkvKrankenkasse`, `GkvTarif`, `GkvVermittlernummer`, `GkvAntrag` (Scope `sichtbarFuer`), `GkvAntragVerlauf`, `GkvAntragZuweisung`, `KundenZugriff`; Config `config/dienstly24.php`
 - Tabellen siehe DATABASE_MAP "GKV-Modul"; noch KEINE Routen/Oberflaeche (Phase 1 = Datenmodell + Regeln)
 - Tests `tests/Feature/Gkv/*` · Status **ACTIVE** (Phase 1 07.12.2026, Phase 2 siehe F-114)
 
@@ -370,6 +370,13 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - S `Gkv\GkvRechte`, `GkvFormularService`, `GkvAntragPdfService`, `Pdf\GkvPdfEngine`/`GkvPdfFeldleser`/`GkvFeldWerte`, `GkvVersandService`, `GkvPostfachService`, `GkvProvisionMatcher`, `GkvProvisionService`, `GkvWasserzeichen`, `SicherheitsMonitor`, `OffboardingService`
 - Routen `admin.gkv.*`, `gkv.dokument.datei`, `partner.gkv*`, `api.partner.gkv.*`; Doku `docs/GKV_MODUL_PHASE2.md` (inkl. Begruendung, warum Phase 3 nicht gebaut ist)
 - Tests `tests/Feature/Gkv/` (8 neue Klassen) · Status **ACTIVE** (07.12.2026)
+
+### F-115 GKV-Zentrale Phase 1: Menuepunkt, Kassen-Verwaltung, Kontakte, Firmen-Vermittler-ID, Formulare, Rechte gkv.*, Aenderungsverlauf
+- C `Gkv\GkvUebersichtController`, `GkvKassenController` (neu geschrieben, 7 Reiter), `GkvFormulareController`, `GkvEinstellungenController`; Requests `Gkv\KasseStammdatenRequest`, `KontaktRequest`, `FormularUploadRequest`
+- S `Gkv\GkvBerechtigung` (14 Gates), `GkvKassenService`, `GkvKassenBereitschaft`; geaendert `GkvRechte` (globales Recht), `VermittlerIdResolver` (nur Firmen-ID), `GkvFormularService`, `GkvProvisionService` (Bestaetigen = `gkv.confirm_provisions`), `GkvVersandService`
+- M `Gkv\GkvAenderung` (append-only), `GkvBenutzerRecht`; Navigation Punkt "GKV" (`AdminNavigation`, Icon `health`)
+- Routen `admin.gkv.*` neu geordnet (Antragsliste jetzt `/admin/gkv/antraege`); Doku `docs/GKV_ZENTRALE.md`, `docs/ANLEITUNG_GKV_AR.md`
+- Tests `GkvZentraleTest`, `VermittlerIdTest` · Status **ACTIVE** (05.12.2026); Phasen 2-5 offen
 
 ## J. Entfernt / tot
 

@@ -69,7 +69,7 @@ Regeln fuer jede Schemaaenderung: siehe Abschnitt "Aenderungsregeln" unten.
 |---|---|
 | `gkv_krankenkassen` | Kasse (uuid, Versandweg, Antrag-E-Mail, `zustaendig_user_id` = Queue, `config` JSON der Universal-Engine, `aktiv`). Startkassen KKH/VIACTIV/DAK/novitas inaktiv ohne Kontaktdaten |
 | `gkv_tarife` | Tarife je Kasse (restrictOnDelete) |
-| `gkv_vermittlernummern` | Vermittler-ID je Kasse, `inhaber_type` firma/mitarbeiter/vermittler, `inhaber_id` = users.id; UNIQUE ueber `link_key` (NULL-Regel 3) |
+| `gkv_vermittlernummern` | Vermittler-ID je Kasse - seit 05.12.2026 nur noch `inhaber_type` firma (neue persoenliche Zeilen gesperrt, Altzeilen ungenutzt), `inhaber_id` = users.id; UNIQUE ueber `link_key` (NULL-Regel 3) |
 | `gkv_antraege` | Antrag (uuid, `vorgangsnummer` GKV-JJJJ-NNNNN, `customer_id` UUID cascade, `created_by`/`assigned_to`/`approved_by`, `partner_id` UUID, `vermittler_id_used` EINGEFROREN, `status` 10 Werte, `antrag_daten` verschluesselt, `pdf_dokument_id` -> documents statt BLOB) |
 | `gkv_antrag_verlauf`, `gkv_antrag_zuweisungen` | append-only (Modell-Guard, nur `created_at`) |
 | `kunden_zugriffslog` | append-only Kundenschutz-Protokoll (view, download, fremdzugriff, anlegen ...), customer_id nullOnDelete |
@@ -79,6 +79,12 @@ Regeln fuer jede Schemaaenderung: siehe Abschnitt "Aenderungsregeln" unten.
 | `gkv_antraege` (Phase 2) | + `mitgliedsnummer`, `pdf_vorlage_id` -> Fassung, beim Anlegen eingefroren |
 | `gkv_antrag_nachrichten` | Verknuepfung Antrag <-> `email_messages` (uuid, UNIQUE), Richtung, `zuordnung` automatisch/manuell, Inhalt verschluesselt |
 | `gkv_provision_importe`, `gkv_provision_abgleich`, `gkv_provisionen` | GKV-Provisionsstrang: Datei (Hash), Zeilen mit Konfidenz/Status (Inhalt verschluesselt), bestaetigte Provision je Antrag+Monat |
+| `gkv_krankenkassen` (05.12.2026) | + `logo_pfad` (privat, `local`), `anschrift`, `website`, `telefon`, `email_allgemein`, `notiz_intern`; `config.routing` = Kontakt je Nachrichtenart |
+| `gkv_kassen_kontakte` (05.12.2026) | + `abteilung`, `funktion`; Rollen erweitert (8, siehe `GkvKassenKontakt::ROLLEN`) |
+| `gkv_formular_versionen` (05.12.2026) | + `dateiname`, `gueltig_ab`, `gueltig_bis` |
+| `gkv_aenderungen` | append-only Aenderungsverlauf der Kassen-Einstellungen: `krankenkasse_id` nullOnDelete, `bereich`, `aktion`, `objekt_id`, `alt`/`neu` JSON, `grund`, `user_id` |
+| `gkv_benutzer_rechte` | ausdruecklich erteilte GKV-Rechte je Nutzer (`recht` gkv.*, UNIQUE user+recht, `erteilt_von`) |
+| `users.beschaeftigungsart` | angestellt / frei (freie Mitarbeiter), nullable |
 | `sicherheits_alarme` | Alarme (massenzugriff, fremdzugriffe, neue_ip, bulk_api, export_versuch), `dedupe_key` UNIQUE |
 
 ### KI
