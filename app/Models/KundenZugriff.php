@@ -18,7 +18,9 @@ class KundenZugriff extends Model
 
     public const UPDATED_AT = null;
 
-    public const AKTIONEN = ['view', 'view_telefon', 'view_iban', 'view_dokument', 'download', 'print', 'export_attempt', 'fremdzugriff', 'anlegen'];
+    public const AKTIONEN = ['view', 'view_telefon', 'view_iban', 'view_dokument', 'download', 'print', 'export_attempt', 'fremdzugriff', 'anlegen',
+        // GKV Phase 2: Unterlagen
+        'upload', 'zuordnen', 'pruefen'];
 
     protected $fillable = ['user_id', 'customer_id', 'gkv_antrag_id', 'aktion', 'ip_adresse', 'user_agent'];
 

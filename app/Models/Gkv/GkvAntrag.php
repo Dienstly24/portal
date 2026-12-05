@@ -27,6 +27,8 @@ use LogicException;
  * @property array<string, mixed>|null $antrag_daten
  * @property Carbon|null $beginn_datum
  * @property string|null $mitgliedsnummer
+ * @property array<string, mixed>|null $erfassung
+ * @property string|null $kunden_zuordnung
  */
 class GkvAntrag extends Model
 {
@@ -73,11 +75,11 @@ class GkvAntrag extends Model
 
     private const UNVERAENDERLICH = ['uuid', 'vorgangsnummer', 'customer_id', 'created_by', 'krankenkasse_id', 'vermittler_id_used'];
 
-    private const NUR_UEBER_SERVICE = ['status', 'assigned_to', 'approved_by'];
+    private const NUR_UEBER_SERVICE = ['status', 'assigned_to', 'approved_by', 'kunden_zuordnung'];
 
-    protected $fillable = ['tarif_id', 'antrag_daten', 'beginn_datum', 'pdf_vorlage_id', 'pdf_dokument_id', 'mitgliedsnummer'];
+    protected $fillable = ['tarif_id', 'antrag_daten', 'erfassung', 'beginn_datum', 'pdf_vorlage_id', 'pdf_dokument_id', 'mitgliedsnummer'];
 
-    protected $hidden = ['antrag_daten'];
+    protected $hidden = ['antrag_daten', 'erfassung', 'kunden_zuordnung'];
 
     /** Vom Service gesetzt, solange er Status/Zuweisung aendert. */
     private bool $serviceSchreibt = false;
@@ -86,6 +88,8 @@ class GkvAntrag extends Model
     {
         return [
             'antrag_daten' => 'encrypted:array',
+            // Personen-/Familiendaten DIESES Antrags (Phase 2) - Quelle des Formulars
+            'erfassung' => 'encrypted:array',
             'beginn_datum' => 'date',
             'email_versendet_at' => 'datetime',
             'bestaetigt_at' => 'datetime',
@@ -223,6 +227,49 @@ class GkvAntrag extends Model
     public function bearbeiter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /** @return HasMany<GkvAntragDokument, $this> Anhaenge (aktive und entfernte) */
+    public function dokumente(): HasMany
+    {
+        return $this->hasMany(GkvAntragDokument::class, 'antrag_id')->orderBy('id');
+    }
+
+    /** @return HasMany<GkvKundenzuordnung, $this> interne Zuordnungs-Historie */
+    public function zuordnungen(): HasMany
+    {
+        return $this->hasMany(GkvKundenzuordnung::class, 'antrag_id')->orderBy('id');
+    }
+
+    /**
+     * Darf der Nutzer die KUNDENAKTE hinter diesem Antrag sehen? Nein heisst:
+     * er arbeitet ausschliesslich mit den Daten, die er selbst erfasst hat
+     * (erfassung) - nie mit dem Kundenstamm (Abschnitt 29).
+     */
+    public function kundenakteSichtbarFuer(?User $user): bool
+    {
+        return $user !== null && $user->isStaff() && $user->canAccessCustomer($this->customer_id);
+    }
+
+    /** Anzeigename aus Sicht des Nutzers - ohne Akteneinsicht nur der erfasste Name. */
+    public function kundenNameFuer(?User $user): string
+    {
+        $e = (array) ($this->erfassung ?? []);
+        $erfasst = trim(($e['vorname'] ?? '').' '.($e['nachname'] ?? ''));
+        if ($erfasst !== '' && ! $this->kundenakteSichtbarFuer($user)) {
+            return $erfasst;
+        }
+        if ($this->kundenakteSichtbarFuer($user)) {
+            return (string) ($this->customer->user->name ?? $erfasst);
+        }
+        // Altbestand ohne Erfassung: ein Partner sieht den Namen nur bei
+        // einem Kunden SEINER Partnerfirma
+        if ($user !== null && $user->role === 'partner' && $this->customer?->partner_id !== null
+            && Partner::where('user_id', $user->id)->whereKey($this->customer->partner_id)->exists()) {
+            return (string) ($this->customer->user->name ?? 'Kunde');
+        }
+
+        return $erfasst !== '' ? $erfasst : 'Kunde';
     }
 
     /** @return BelongsTo<User, $this> */

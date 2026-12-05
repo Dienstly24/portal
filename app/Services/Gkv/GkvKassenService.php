@@ -267,6 +267,50 @@ class GkvKassenService
      * @param  array<string, mixed>|null  $alt
      * @param  array<string, mixed>|null  $neu
      */
+    /**
+     * Verlangte Unterlagen und technische Grenzen der Anhaenge (config.unterlagen,
+     * config.anhang). Nur was hier steht, verlangt das System bei Antraegen.
+     *
+     * @param  list<array{typ?: mixed, regel?: mixed}>  $regeln
+     * @param  array{max_mb?: mixed, formate?: mixed}  $anhang
+     */
+    public function unterlagenSpeichern(GkvKrankenkasse $kasse, User $user, array $regeln, array $anhang): void
+    {
+        GkvBerechtigung::pruefe($user, 'gkv.manage_companies');
+        $neuRegeln = [];
+        foreach ($regeln as $r) {
+            $typ = (string) ($r['typ'] ?? '');
+            $regel = (string) ($r['regel'] ?? '');
+            if ($typ === '' && $regel === '') {
+                continue;
+            }
+            if (! isset(GkvUnterlagen::TYPEN[$typ]) || ! isset(GkvUnterlagen::REGELN[$regel])) {
+                throw new GkvFehler('Unbekannter Unterlagentyp oder unbekannte Bedingung.');
+            }
+            $neuRegeln[$typ.'|'.$regel] = ['typ' => $typ, 'regel' => $regel];
+        }
+        $neuRegeln = array_values($neuRegeln);
+        $formate = array_values(array_intersect(array_map('strval', (array) ($anhang['formate'] ?? [])), array_keys(GkvUnterlagen::FORMATE)));
+        if ($formate === [] || ! in_array('pdf', $formate, true)) {
+            throw new GkvFehler('PDF muss als Format erlaubt sein - das Antragsformular ist ein PDF.');
+        }
+        $neuAnhang = ['max_mb' => max(1, min(50, (int) ($anhang['max_mb'] ?? 10))), 'formate' => $formate];
+
+        $config = $kasse->config ?? [];
+        $alt = ['unterlagen' => $config['unterlagen'] ?? [], 'anhang' => $config['anhang'] ?? null];
+        $config['unterlagen'] = $neuRegeln;
+        $config['anhang'] = $neuAnhang;
+        if ($neuRegeln === []) {
+            unset($config['unterlagen']);
+        }
+        [$a, $n] = $this->differenz($alt, ['unterlagen' => $neuRegeln, 'anhang' => $neuAnhang]);
+        if ($n !== []) {
+            $kasse->config = $config;
+            $kasse->save();
+            $this->log($kasse, $user, 'unterlagen', 'geaendert', $a, $n);
+        }
+    }
+
     public function log(?GkvKrankenkasse $kasse, ?User $user, string $bereich, string $aktion, ?array $alt, ?array $neu, ?string $grund = null, ?int $objektId = null): GkvAenderung
     {
         return GkvAenderung::create([

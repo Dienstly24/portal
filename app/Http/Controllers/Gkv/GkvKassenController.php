@@ -246,6 +246,26 @@ class GkvKassenController extends Controller
         });
     }
 
+    public function unterlagen(Request $request, int $id)
+    {
+        $kasse = GkvKrankenkasse::findOrFail($id);
+        $data = $request->validate([
+            'regeln' => 'nullable|array|max:30',
+            'regeln.*.typ' => 'nullable|string|max:40',
+            'regeln.*.regel' => 'nullable|string|max:40',
+            'max_mb' => 'required|integer|min:1|max:50',
+            'formate' => 'required|array|min:1',
+            'formate.*' => 'string|max:5',
+        ]);
+
+        return $this->mitFehler(function () use ($request, $kasse, $data) {
+            $this->service->unterlagenSpeichern($kasse, $request->user(), array_values((array) ($data['regeln'] ?? [])),
+                ['max_mb' => $data['max_mb'], 'formate' => $data['formate']]);
+
+            return back()->with('success', 'Unterlagen-Regeln gespeichert.');
+        });
+    }
+
     public function rechte(Request $request, int $id)
     {
         $kasse = GkvKrankenkasse::findOrFail($id);

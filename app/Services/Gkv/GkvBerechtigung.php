@@ -39,6 +39,9 @@ class GkvBerechtigung
         'gkv.confirm_provisions' => 'Provisionen bestätigen',
         'gkv.view_reports' => 'Auswertungen sehen',
         'gkv.export_reports' => 'Auswertungen exportieren',
+        // Abschnitt 29: wer die INTERNE Kundenerkennung sieht und entscheidet
+        // (wirkt nur zusammen mit "alle Kunden sehen")
+        'gkv.manage_kundenzuordnung' => 'Interne Kundenzuordnung prüfen und entscheiden',
     ];
 
     /** Was eine Rolle ohne ausdrueckliche Freigabe darf - der taegliche Arbeitsweg. */

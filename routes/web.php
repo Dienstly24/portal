@@ -50,6 +50,7 @@ use App\Http\Controllers\Gkv\GkvPostfachController;
 use App\Http\Controllers\Gkv\GkvProvisionController;
 use App\Http\Controllers\Gkv\GkvSicherheitController;
 use App\Http\Controllers\Gkv\GkvUebersichtController;
+use App\Http\Controllers\Gkv\GkvZuordnungenController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImportExportController;
 use App\Http\Controllers\InternalChatController;
@@ -1380,6 +1381,7 @@ Route::middleware(['auth', 'role:admin,manager,support,employee', 'can:gkv.view'
             Route::post('/kontakte/{kontakt}/umschalten', [GkvKassenController::class, 'kontaktUmschalten'])->name('kontakt.umschalten')->whereNumber('kontakt');
             Route::put('/versand', [GkvKassenController::class, 'versand'])->name('versand');
         });
+        Route::put('/unterlagen', [GkvKassenController::class, 'unterlagen'])->middleware('can:gkv.manage_companies')->name('unterlagen');
         Route::post('/vermittler-id', [GkvKassenController::class, 'vermittlerId'])->middleware('can:gkv.manage_vermittler_id')->name('vermittler');
         Route::post('/rechte', [GkvKassenController::class, 'rechte'])->middleware('role:admin')->name('rechte');
         Route::middleware('can:gkv.manage_forms')->group(function () {
@@ -1402,17 +1404,36 @@ Route::middleware(['auth', 'role:admin,manager,support,employee', 'can:gkv.view'
         Route::post('/pdf', [GkvAntragController::class, 'pdf'])->name('pdf');
         Route::post('/senden', [GkvAntragController::class, 'senden'])->name('senden');
         Route::post('/antworten', [GkvAntragController::class, 'antworten'])->name('antworten');
+        // Unterlagen (Phase 2): Ablage in der Kundenakte + Verweis am Antrag
+        Route::middleware('can:gkv.edit_application')->group(function () {
+            Route::post('/unterlagen', [GkvAntragController::class, 'unterlagenHochladen'])->name('unterlagen');
+            Route::post('/unterlagen/zuordnen', [GkvAntragController::class, 'unterlageZuordnen'])->name('unterlagen.zuordnen');
+            Route::post('/unterlagen/{anhang}/pruefen', [GkvAntragController::class, 'unterlagePruefen'])->name('unterlagen.pruefen')->whereNumber('anhang');
+            Route::post('/unterlagen/{anhang}/entfernen', [GkvAntragController::class, 'unterlageEntfernen'])->name('unterlagen.entfernen')->whereNumber('anhang');
+            Route::post('/unterlagen/{anhang}/uebernehmen', [GkvAntragController::class, 'unterlageUebernehmen'])->name('unterlagen.uebernehmen')->whereNumber('anhang');
+        });
+    });
+
+    // Interne Kundenzuordnung (Abschnitt 29) - Controller prueft zusaetzlich "alle Kunden sehen"
+    Route::middleware('can:gkv.manage_kundenzuordnung')->group(function () {
+        Route::get('/kundenzuordnung', [GkvZuordnungenController::class, 'index'])->name('zuordnungen');
+        Route::post('/kundenzuordnung/{id}/entscheiden', [GkvZuordnungenController::class, 'entscheiden'])->name('zuordnungen.entscheiden')->whereNumber('id');
     });
 });
 
 // Signierter Download (5 Minuten, an den Nutzer gebunden, mit Wasserzeichen)
 Route::get('/gkv/dokumente/{dokument}', [GkvDownloadController::class, 'datei'])
     ->middleware(['auth', 'signed'])->whereUuid('dokument')->name('gkv.dokument.datei');
+Route::get('/gkv/anhaenge/{anhang}', [GkvDownloadController::class, 'anhang'])
+    ->middleware(['auth', 'signed'])->whereNumber('anhang')->name('gkv.anhang.datei');
 
 // Partnerportal: Seite + JSON-Endpunkte (nur eigene Kunden, nur UUIDs)
 Route::middleware(['auth', 'role:partner'])->prefix('partner/gkv')->name('partner.gkv')->group(function () {
     Route::get('/', [GkvPartnerController::class, 'index']);
     Route::post('/', [GkvPartnerController::class, 'store'])->name('.store');
+    Route::post('/erfassen', [GkvPartnerController::class, 'erfassen'])->name('.erfassen');
+    Route::get('/antrag/{uuid}', [GkvPartnerController::class, 'show'])->whereUuid('uuid')->name('.show');
+    Route::post('/antrag/{uuid}/unterlagen', [GkvPartnerController::class, 'hochladen'])->whereUuid('uuid')->name('.unterlagen');
 });
 Route::middleware(['auth', 'role:partner', GkvApiUeberwachung::class])->prefix('api/partner/gkv')->name('api.partner.gkv.')->group(function () {
     Route::get('/kassen', [GkvPartnerApiController::class, 'kassen'])->name('kassen');

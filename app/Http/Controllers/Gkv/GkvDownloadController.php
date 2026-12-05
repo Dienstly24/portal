@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Gkv;
 use App\Http\Controllers\Controller;
 use App\Models\Document;
 use App\Models\Gkv\GkvAntrag;
+use App\Models\Gkv\GkvAntragDokument;
 use App\Models\KundenZugriff;
 use App\Services\Gkv\GkvWasserzeichen;
 use Illuminate\Http\Request;
@@ -38,6 +39,52 @@ class GkvDownloadController extends Controller
             'Content-Disposition' => 'attachment; filename="'.str_replace('"', '', (string) $doc->file_name).'"',
             'Cache-Control' => 'no-store, private',
             'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * Anhang eines Antrags (Nachweis aus der Kundenakte): signierter Link,
+     * an Nutzer gebunden, nur bei sichtbarem Antrag. Ohne Akteneinsicht nur
+     * die eigenen Uploads. PDF mit Wasserzeichen; Bilder unveraendert.
+     */
+    public function anhang(Request $request, int $anhang)
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->is_active ?? true) && (int) $request->query('u') === (int) $user->id, 403);
+        $a = GkvAntragDokument::with(['dokument', 'antrag'])->find($anhang);
+        $antrag = $a ? GkvAntrag::sichtbarFuer($user)->whereKey($a->antrag_id)->first() : null;
+        if (! $a || ! $antrag || ! $a->dokument || $a->entfernt_at !== null
+            || (! $antrag->kundenakteSichtbarFuer($user) && (int) $a->hinzugefuegt_von !== (int) $user->id)) {
+            KundenZugriff::protokolliere($user, null, 'fremdzugriff', $antrag?->id);
+            abort(404);
+        }
+        $doc = $a->dokument;
+        $inhalt = Storage::disk($doc->disk ?: 'local')->get($doc->file_path);
+        abort_if($inhalt === null, 404);
+        $ansicht = (bool) $request->query('ansicht');
+        KundenZugriff::protokolliere($user, $doc->customer_id, $ansicht ? 'view_dokument' : 'download', $antrag->id);
+
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($inhalt) ?: 'application/octet-stream';
+        if (! in_array($mime, ['application/pdf', 'image/jpeg', 'image/png'], true)) {
+            abort(415);
+        }
+        if ($mime === 'application/pdf') {
+            try {
+                $inhalt = GkvWasserzeichen::stempeln($inhalt, $user);
+            } catch (\Throwable $e) {
+                // Fremd-PDF, das der eigene Parser nicht lesen kann: lieber
+                // ohne Stempel ausliefern (der Abruf steht im Protokoll) als
+                // den Nachweis unzugaenglich machen.
+                report($e);
+            }
+        }
+
+        return response($inhalt, 200, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => ($ansicht ? 'inline' : 'attachment').'; filename="'.str_replace(['"', "\r", "\n"], '', (string) $doc->file_name).'"',
+            'Cache-Control' => 'no-store, private',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
         ]);
     }
 }

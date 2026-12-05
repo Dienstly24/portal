@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 05.12.2026 - GKV Phase 2: Kundenerfassung, Unterlagen, verdeckte Kundenerkennung (Abschnitte 28/29)
+
+- Task: Betreiber-Abschnitte 28 (Neuanlage + zentrale Dokumentenverwaltung) und 29 (verdeckte Kundenerkennung, kritisch). Details `docs/GKV_KUNDENERFASSUNG.md`.
+- Files: Migration `2026_12_09_100000_gkv_kundenerfassung`; S `Gkv\GkvKundenerfassungService`, `GkvKundenzuordnungService`, `GkvDokumentService`, `GkvAntragPruefung`, `GkvErfassung`, `GkvUnterlagen`, `GkvMoeglichesDuplikat` (neu), geaendert `GkvAntragService`, `GkvVersandService`, `GkvKassenService`, `GkvBerechtigung`, `Pdf\GkvFeldWerte`; C `Gkv\GkvZuordnungenController` (neu), `GkvAntragController`, `GkvPartnerController`, `GkvDownloadController`, `GkvKassenController`; M `Gkv\GkvKundenzuordnung`, `GkvAntragDokument` (neu), `GkvAntrag`, `Document`, `KundenZugriff`, `GkvAenderung`; Mail `GkvAntragMail` (Anhaenge); Views `admin/gkv/create|show|zuordnungen|_person_felder|_nav|index|uebersicht|kasse/versand`, `partner/gkv|gkv_antrag`; `routes/web.php`.
+- Components: GKV-Modul, Partnerportal, Kundenakte (Dokumente), Kassen-Versand.
+- Database: `gkv_antraege` + `erfassung`, `kunden_zuordnung`; `documents` + `nachweis_typ`, `gueltig_bis`; neue Tabellen `gkv_kundenzuordnungen`, `gkv_antrag_dokumente`. Nur additiv.
+- API: neue Routen `admin.gkv.unterlagen*`, `admin.gkv.zuordnungen*`, `admin.gkv.kasse.unterlagen`, `gkv.anhang.datei` (signiert), `partner.gkv.erfassen|show|unterlagen`. Partner-API unveraendert.
+- Side effects: (1) Freigabe aus "in Pruefung", manuelles "versendet" und E-Mail-Versand verlangen eine vollstaendige Pruefliste - ohne Kassen-Regeln und bei Altantraegen ohne Erfassung aendert sich nichts. (2) Neu erfasste Kunden bekommen KEINEN Betreuer automatisch (Zustaendigkeit durch den Innendienst). (3) `admin.gkv.store` mit `customer_id` laeuft ueber denselben Dienst (gleiche Fehlermeldung fuer fremd/unbekannt). (4) Partnerliste zeigt bei neuen Antraegen den erfassten Namen.
+- Tests: neu `GkvKundenerfassungTest` (12 Faelle); dabei gefunden und behoben: ein wiederverwendeter, abgelaufener Nachweis liess sich als "geprueft" markieren. Alle GKV-Tests (91) gruen, volle Suite SQLite, pint, phpstan.
+- Result: ACTIVE nach Merge. Offen: Antwortzeit-Unterschied nicht vollstaendig beseitigt (dokumentiert).
+
 ## 05.12.2026 - GKV-Zentrale Phase 1 (Steuerzentrale)
 
 - Task: Betreiber-Auftrag "Dienstly24 GKV Management System" (Abschnitte 1-27), Phase 1: Menuepunkt, Uebersicht, Kassen-Verwaltung, Kontakte, Vermittler-ID, Formulare, Rechte, Aenderungsverlauf. Phasen 2-5 offen (`docs/GKV_ZENTRALE.md`).

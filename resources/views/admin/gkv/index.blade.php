@@ -5,7 +5,7 @@
         <h1 class="page-title">GKV-Anträge</h1>
         <div class="page-sub">Sie sehen nur Anträge, die Sie angelegt haben oder bearbeiten.</div>
     </div>
-    <a href="{{ route('admin.gkv.create') }}" class="btn btn-primary">+ Neuer Antrag</a>
+    <a href="{{ route('admin.gkv.create') }}" class="btn btn-primary">+ Neuen Kunden anlegen / Antrag</a>
 </div>
 @include('admin.gkv._nav')
 
@@ -25,7 +25,7 @@
         @forelse($antraege as $a)
             <tr data-row-nav="{{ route('admin.gkv.show', $a->uuid) }}">
                 <td><a href="{{ route('admin.gkv.show', $a->uuid) }}" style="font-weight:600;">{{ $a->vorgangsnummer }}</a></td>
-                <td>{{ $a->customer?->user?->name }}</td>
+                <td>{{ $a->kundenNameFuer(auth()->user()) }}</td>
                 <td>{{ $a->krankenkasse?->name }}</td>
                 <td><span class="badge">{{ $a->status }}</span></td>
                 <td class="muted">{{ $a->bearbeiter?->name ?? '–' }}</td>
