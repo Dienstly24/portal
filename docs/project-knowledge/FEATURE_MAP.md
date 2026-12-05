@@ -378,6 +378,13 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Routen `admin.gkv.*` neu geordnet (Antragsliste jetzt `/admin/gkv/antraege`); Doku `docs/GKV_ZENTRALE.md`, `docs/ANLEITUNG_GKV_AR.md`
 - Tests `GkvZentraleTest`, `VermittlerIdTest` · Status **ACTIVE** (05.12.2026); Phasen 2-5 offen
 
+### F-116 GKV-Kundenerfassung, Unterlagen/Anhaenge, verdeckte Kundenerkennung (Abschnitte 28/29)
+- S `Gkv\GkvKundenerfassungService`, `GkvKundenzuordnungService`, `GkvDokumentService`, `GkvAntragPruefung`, `GkvErfassung`, `GkvUnterlagen`; geaendert `GkvAntragService` (anlegenAusErfassung, vorabPruefen, Pruefliste vor Freigabe/Versand), `GkvVersandService` (Anhaenge), `Pdf\GkvFeldWerte` (Momentaufnahme), `GkvKassenService::unterlagenSpeichern`
+- C `Gkv\GkvZuordnungenController` (neu), `GkvAntragController`, `GkvPartnerController`, `GkvDownloadController::anhang`, `GkvKassenController::unterlagen`
+- M `Gkv\GkvKundenzuordnung`, `GkvAntragDokument` (neu); `GkvAntrag` (`erfassung`), `Document` (`nachweis_typ`, `gueltig_bis`); Recht `gkv.manage_kundenzuordnung`
+- Views `admin/gkv/create`, `show`, `zuordnungen`, `_person_felder`, `kasse/versand`; `partner/gkv`, `partner/gkv_antrag`; Doku `docs/GKV_KUNDENERFASSUNG.md`
+- Tests `GkvKundenerfassungTest` · Status **ACTIVE** nach Merge
+
 ## J. Entfernt / tot
 
 ### F-099 AI-Workflow-Engine

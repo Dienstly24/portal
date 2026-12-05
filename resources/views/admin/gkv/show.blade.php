@@ -3,7 +3,14 @@
 @php($k = $antrag->customer)
 <div class="page-header">
     <h1 class="page-title">{{ $antrag->vorgangsnummer }} <span class="badge" style="vertical-align:middle;">{{ $antrag->status }}</span></h1>
-    <div class="page-sub">{{ $antrag->krankenkasse?->name }} · Kunde <a href="{{ route('admin.customer', $antrag->customer_id) }}">{{ $k?->user?->name }}</a> ({{ $k?->customer_number }})</div>
+    <div class="page-sub">{{ $antrag->krankenkasse?->name }} ·
+        @if($akteSichtbar)
+            Kunde <a href="{{ route('admin.customer', $antrag->customer_id) }}">{{ $k?->user?->name }}</a> ({{ $k?->customer_number }})
+        @else
+            {{-- Ohne Akteneinsicht: nur die selbst erfassten Daten (Abschnitt 29) --}}
+            Person {{ $antrag->kundenNameFuer(auth()->user()) }}
+        @endif
+    </div>
 </div>
 @include('admin.gkv._nav')
 
@@ -29,6 +36,10 @@
                 @csrf
                 @if($antrag->status === 'entwurf')
                     <div class="field"><label>Versicherungsbeginn</label><input type="date" name="beginn_datum" value="{{ $antrag->beginn_datum?->format('Y-m-d') }}"></div>
+                    @if($antrag->erfassung)
+                        @include('admin.gkv._person_felder', ['person' => (array) $antrag->erfassung, 'familie' => ((array) $antrag->erfassung)['familie'] ?? []])
+                        <h4 style="margin:14px 0 6px;">Antragsangaben</h4>
+                    @endif
                     @include('admin.gkv._daten_felder', ['daten' => (array) $antrag->antrag_daten])
                 @else
                     <p class="muted" style="font-size:13px;">Antragsdaten sind nur im Entwurf änderbar.</p>
@@ -37,6 +48,158 @@
                 <button type="submit" class="btn btn-ghost btn-sm">Speichern</button>
             </form>
         </details>
+    </div>
+
+    @if($antrag->erfassung)
+    @php($e = (array) $antrag->erfassung)
+    <div class="card">
+        <h3 style="margin-top:0;">Erfasste Angaben</h3>
+        <p class="muted" style="font-size:12px;">Quelle des Antragsformulars. Die Kundenakte wird dadurch nicht geändert.</p>
+        <table class="table">
+            @foreach(\App\Services\Gkv\GkvErfassung::PERSON as $f => $label)
+                @if(($e[$f] ?? '') !== '')
+                    <tr><th style="width:40%;">{{ $label }}</th><td>{{ in_array($f, ['iban', 'versichertennummer', 'rentenversicherungsnummer'], true) ? '••• '.mb_substr((string) $e[$f], -4) : ($f === 'geburtsdatum' ? \Illuminate\Support\Carbon::parse($e[$f])->format('d.m.Y') : $e[$f]) }}</td></tr>
+                @endif
+            @endforeach
+            @foreach($e['familie'] ?? [] as $m)
+                <tr><th>{{ \App\Services\Gkv\GkvErfassung::ROLLEN[$m['rolle'] ?? 'kind'] ?? 'Angehörige/r' }}</th><td>{{ trim(($m['vorname'] ?? '').' '.($m['nachname'] ?? '')) }} @if(!empty($m['geburtsdatum']))· {{ \Illuminate\Support\Carbon::parse($m['geburtsdatum'])->format('d.m.Y') }}@endif</td></tr>
+            @endforeach
+        </table>
+        @if($abweichungen !== [])
+            <details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;">Abweichungen zur Kundenakte ({{ count($abweichungen) }})</summary>
+                <p class="muted" style="font-size:12px;">Die Kundenakte wird nicht automatisch angepasst - Änderungen bitte bewusst in der Akte vornehmen.</p>
+                <table class="table"><thead><tr><th>Feld</th><th>Kundenakte</th><th>Antrag</th></tr></thead>
+                    @foreach($abweichungen as $ab)<tr><td>{{ $ab['label'] }}</td><td>{{ $ab['akte'] }}</td><td>{{ $ab['antrag'] }}</td></tr>@endforeach
+                </table>
+            </details>
+        @endif
+    </div>
+    @endif
+
+    <div class="card">
+        <h3 style="margin-top:0;">Prüfung vor Freigabe &amp; Versand</h3>
+        @if($pruefung['vollstaendig'])
+            <p style="color:var(--status-success);font-weight:600;margin:0 0 8px;">✓ Vollständig - keine offenen Punkte.</p>
+        @else
+            <ul style="margin:0 0 8px;padding-inline-start:18px;">
+                @foreach($pruefung['probleme'] as $pr)<li>{{ $pr }}</li>@endforeach
+            </ul>
+        @endif
+        <h4 style="margin:10px 0 4px;">Von der Kasse verlangte Unterlagen</h4>
+        @if($pruefung['unterlagen'] === [])
+            <p class="muted" style="font-size:13px;">Für diesen Antrag verlangt die Kasse keine zusätzlichen Unterlagen (Regeln unter Krankenkassen → E-Mail &amp; Versand).</p>
+        @else
+            <table class="table">
+                @foreach($pruefung['unterlagen'] as $u)
+                    <tr><td>{{ $u['label'] }}</td><td class="muted" style="font-size:12px;">{{ $u['grund'] }}</td>
+                        <td>@if($u['geprueft'])<span class="badge badge-active">geprüft</span>@elseif($u['erfuellt'])<span class="badge badge-pending">vorhanden, ungeprüft</span>@else<span class="badge badge-danger">fehlt</span>@endif</td></tr>
+                @endforeach
+            </table>
+        @endif
+        <h4 style="margin:10px 0 4px;">Was an die Kasse geht</h4>
+        <table class="table">
+            @forelse($pruefung['versand']['dateien'] as $d)
+                <tr><td>{{ $d['name'] }}</td><td class="muted">{{ strtoupper($d['format']) }}</td><td class="muted">{{ number_format($d['bytes'] / 1024, 0, ',', '.') }} KB</td></tr>
+            @empty
+                <tr><td class="muted">Noch keine Dateien (Antrags-PDF erzeugen, Unterlagen prüfen).</td></tr>
+            @endforelse
+        </table>
+        <div class="muted" style="font-size:12px;">Zusammen {{ number_format($pruefung['versand']['bytes'] / 1048576, 1, ',', '.') }} MB von höchstens {{ $pruefung['versand']['max_mb'] }} MB · erlaubt: {{ strtoupper(implode(', ', $pruefung['versand']['formate'])) }} · Versandweg: {{ $pruefung['versand']['weg'] }}
+            @if($pruefung['versand']['weg'] !== 'email') - die Kasse nimmt keine E-Mail an: Antrag und Anhänge im Portal/per Post einreichen und danach als „versendet" vermerken. @endif
+        </div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-top:0;">Unterlagen</h3>
+        <p class="muted" style="font-size:12px;">Hochgeladene Dateien liegen automatisch in der Kundenakte und bleiben mit diesem Antrag verknüpft. Erkannte Inhalte sind Vorschläge - übernommen wird nur, was Sie bestätigen.</p>
+        <table class="table">
+            <thead><tr><th>Datei</th><th>Typ</th><th>Status</th><th>Hinweise</th><th></th></tr></thead>
+            @forelse($anhaenge as $z)
+                @php($an = $z['anhang'])
+                <tr>
+                    <td>
+                        <a href="{{ \App\Services\Gkv\GkvDokumentService::link($an, auth()->user(), true) }}" target="_blank" rel="noopener">{{ $an->dokument->file_name }}</a>
+                        <div class="muted" style="font-size:11px;">{{ $an->created_at?->lokal()->format('d.m.Y H:i') }} · {{ $an->hinzugefuegtVon?->name ?? 'Partner' }} · {{ number_format(((int) $an->dokument->file_size) / 1024, 0, ',', '.') }} KB @if($an->versendet_at)· versendet {{ $an->versendet_at->lokal()->format('d.m.Y') }}@endif</div>
+                    </td>
+                    <td>{{ \App\Services\Gkv\GkvUnterlagen::TYPEN[$an->dokumenttyp] ?? '–' }}</td>
+                    <td><span class="badge {{ ['geprueft' => 'badge-active', 'abgelehnt' => 'badge-rejected'][$an->status] ?? 'badge-pending' }}">{{ \App\Models\Gkv\GkvAntragDokument::STATUS[$an->status] }}</span>@if(!$an->mitsenden)<div class="muted" style="font-size:11px;">nicht mitsenden</div>@endif</td>
+                    <td class="muted" style="font-size:12px;">{{ implode(' · ', $z['warnungen']) }}</td>
+                    <td>
+                        @if(in_array($antrag->status, \App\Services\Gkv\GkvDokumentService::AENDERBAR_IN, true))
+                        <details><summary style="cursor:pointer;">Prüfen</summary>
+                            <form method="POST" action="{{ route('admin.gkv.unterlagen.pruefen', [$antrag->uuid, $an->id]) }}" style="margin-top:6px;display:grid;gap:6px;min-width:240px;">
+                                @csrf
+                                <select class="eingabe eingabe-sm" name="dokumenttyp"><option value="">Typ wählen …</option>@foreach(\App\Services\Gkv\GkvUnterlagen::TYPEN as $tk => $tl)<option value="{{ $tk }}" @selected($an->dokumenttyp === $tk)>{{ $tl }}</option>@endforeach</select>
+                                <label class="muted" style="font-size:12px;">Gültig bis <input class="eingabe eingabe-sm" type="date" name="gueltig_bis" value="{{ $an->dokument->gueltig_bis?->format('Y-m-d') }}"></label>
+                                <label style="font-size:12px;"><input type="checkbox" name="mitsenden" value="1" @checked($an->mitsenden)> an die Kasse mitsenden</label>
+                                <input class="eingabe eingabe-sm" type="text" name="notiz" maxlength="1000" placeholder="Notiz (optional)" value="{{ $an->notiz }}">
+                                <div style="display:flex;gap:6px;">
+                                    <button class="btn btn-primary btn-sm" name="status" value="geprueft" type="submit">Geprüft</button>
+                                    <button class="btn btn-ghost btn-sm" name="status" value="abgelehnt" type="submit">Ablehnen</button>
+                                </div>
+                            </form>
+                            <form method="POST" action="{{ route('admin.gkv.unterlagen.entfernen', [$antrag->uuid, $an->id]) }}" style="margin-top:6px;">@csrf
+                                <button class="btn btn-ghost btn-sm" type="submit" data-confirm="Anhang vom Antrag entfernen? Das Dokument bleibt in der Kundenakte.">Vom Antrag entfernen</button>
+                            </form>
+                        </details>
+                        @endif
+                    </td>
+                </tr>
+                @php($vgl = \App\Services\Gkv\GkvDokumentService::vergleich($antrag, $an->dokument))
+                @if($vgl !== [])
+                <tr><td colspan="5" style="background:var(--surface-soft);">
+                    <form method="POST" action="{{ route('admin.gkv.unterlagen.uebernehmen', [$antrag->uuid, $an->id]) }}">
+                        @csrf
+                        <div class="muted" style="font-size:12px;margin-bottom:4px;">Im Dokument erkannt ({{ $an->dokument->ai_source === 'ai' ? 'KI' : 'Texterkennung' }}) - bitte prüfen:</div>
+                        <table class="table" style="margin:0;">
+                            @foreach($vgl as $v)
+                                <tr>
+                                    <td style="width:28px;">@if(!$v['gleich'] && $antrag->status === 'entwurf')<input type="checkbox" name="felder[]" value="{{ $v['feld'] }}">@endif</td>
+                                    <td>{{ $v['label'] }}</td><td>{{ $v['erkannt'] }}</td>
+                                    <td class="muted">@if($v['gleich'])✓ stimmt mit dem Antrag überein @elseif($v['erfasst'] === null) im Antrag leer @else Antrag: {{ $v['erfasst'] }} @endif</td>
+                                </tr>
+                            @endforeach
+                        </table>
+                        @if($antrag->status === 'entwurf' && collect($vgl)->contains('gleich', false))<button class="btn btn-ghost btn-sm" type="submit" style="margin-top:6px;">Ausgewählte Werte übernehmen</button>@endif
+                    </form>
+                </td></tr>
+                @endif
+            @empty
+                <tr><td colspan="5" class="muted">Noch keine Unterlagen.</td></tr>
+            @endforelse
+        </table>
+        @if($fremdeAnhaenge > 0)<p class="muted" style="font-size:12px;">Weitere {{ $fremdeAnhaenge }} Unterlage(n) wurden vom Innendienst ergänzt.</p>@endif
+
+        @if(in_array($antrag->status, \App\Services\Gkv\GkvDokumentService::AENDERBAR_IN, true))
+        @can('gkv.edit_application')
+        <form method="POST" action="{{ route('admin.gkv.unterlagen', $antrag->uuid) }}" enctype="multipart/form-data" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:10px;">
+            @csrf
+            <div class="field" style="margin:0;"><label>Dateien vom Computer (PDF, JPG, PNG · je max. 15 MB)</label><input type="file" name="dateien[]" multiple required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"></div>
+            <div class="field" style="margin:0;"><label>Unterlagentyp</label><select class="eingabe eingabe-sm" name="dokumenttyp"><option value="">später wählen</option>@foreach(\App\Services\Gkv\GkvUnterlagen::TYPEN as $tk => $tl)<option value="{{ $tk }}">{{ $tl }}</option>@endforeach</select></div>
+            <button class="btn btn-primary btn-sm" type="submit">Hochladen</button>
+        </form>
+        @if($vorhandene->isNotEmpty())
+        <details style="margin-top:10px;"><summary style="cursor:pointer;font-weight:600;">Vorhandene Dokumente wiederverwenden ({{ $vorhandene->count() }})</summary>
+            <p class="muted" style="font-size:12px;">Ein gespeichertes Dokument gilt nicht automatisch als aktuell - bitte Aktualität prüfen.</p>
+            <table class="table">
+                @foreach($vorhandene as $doc)
+                    <tr>
+                        <td>{{ $doc->file_name }}<div class="muted" style="font-size:11px;">{{ $doc->created_at?->lokal()->format('d.m.Y') }} · {{ \App\Services\Gkv\GkvUnterlagen::TYPEN[$doc->nachweis_typ] ?? (\App\Models\Document::AI_TYPES[$doc->ai_type]['label'] ?? 'Typ unbekannt') }}</div></td>
+                        <td class="muted" style="font-size:12px;">{{ implode(' · ', \App\Services\Gkv\GkvDokumentService::warnungen($doc)) }}</td>
+                        <td>
+                            <form method="POST" action="{{ route('admin.gkv.unterlagen.zuordnen', $antrag->uuid) }}" style="display:flex;gap:6px;">@csrf
+                                <input type="hidden" name="document_id" value="{{ $doc->id }}">
+                                <select class="eingabe eingabe-sm" name="dokumenttyp"><option value="">Typ …</option>@foreach(\App\Services\Gkv\GkvUnterlagen::TYPEN as $tk => $tl)<option value="{{ $tk }}" @selected($doc->nachweis_typ === $tk)>{{ $tl }}</option>@endforeach</select>
+                                <button class="btn btn-ghost btn-sm" type="submit">Verwenden</button>
+                            </form>
+                        </td>
+                    </tr>
+                @endforeach
+            </table>
+        </details>
+        @endif
+        @endcan
+        @endif
     </div>
 
     <div class="card">
@@ -116,6 +279,21 @@
             <div class="field"><input type="text" name="notiz" maxlength="500" placeholder="Notiz (optional)"></div>
             <button class="btn btn-ghost btn-sm" type="submit">Zuweisen</button>
         </form>
+    </div>
+    @endif
+
+    @if($zuordnungSichtbar && $zuordnungen->isNotEmpty())
+    <div class="card" style="border-left:4px solid var(--gold);">
+        <h3 style="margin-top:0;">Kundenzuordnung (intern)</h3>
+        <p class="muted" style="font-size:12px;">Nur für berechtigte interne Mitarbeiter sichtbar - nie für den Erfasser.</p>
+        @foreach($zuordnungen as $z)
+            <div style="font-size:13px;padding:4px 0;">
+                <strong>{{ \App\Models\Gkv\GkvKundenzuordnung::ARTEN[$z->art] ?? $z->art }}</strong>
+                <div class="muted">erfasst von {{ $z->erfasser?->name ?? '–' }} am {{ $z->created_at?->lokal()->format('d.m.Y H:i') }}</div>
+                @if($z->status === 'offen')<a href="{{ route('admin.gkv.zuordnungen') }}" class="badge badge-pending">Prüfung offen</a>@endif
+                @if($z->entscheidung)<div>{{ \App\Models\Gkv\GkvKundenzuordnung::ENTSCHEIDUNGEN[$z->entscheidung] }} · {{ $z->entscheider?->name }} · {{ $z->entschieden_at?->lokal()->format('d.m.Y') }}</div>@endif
+            </div>
+        @endforeach
     </div>
     @endif
 

@@ -1,6 +1,6 @@
 # Routen-Inventar (generiert)
 
-Generiert am 05.12.2026 aus `php artisan route:list --json` (628 Routen).
+Generiert am 05.12.2026 aus `php artisan route:list --json` (640 Routen).
 **Nicht von Hand pflegen** - neu erzeugen mit `scripts/wissensbasis-routen.php` (Aufruf siehe Dateikopf).
 Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintraegen gilt der ENGSTE (alle muessen passen).
 
@@ -209,6 +209,11 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `admin/gkv/antrag/{uuid}/pdf` | admin.gkv.pdf | auth role:staff can:gkv.view |
 | POST | `admin/gkv/antrag/{uuid}/senden` | admin.gkv.senden | auth role:staff can:gkv.view |
 | POST | `admin/gkv/antrag/{uuid}/status` | admin.gkv.status | auth role:staff can:gkv.view |
+| POST | `admin/gkv/antrag/{uuid}/unterlagen` | admin.gkv.unterlagen | auth role:staff can:gkv.view can:gkv.edit_application |
+| POST | `admin/gkv/antrag/{uuid}/unterlagen/zuordnen` | admin.gkv.unterlagen.zuordnen | auth role:staff can:gkv.view can:gkv.edit_application |
+| POST | `admin/gkv/antrag/{uuid}/unterlagen/{anhang}/entfernen` | admin.gkv.unterlagen.entfernen | auth role:staff can:gkv.view can:gkv.edit_application |
+| POST | `admin/gkv/antrag/{uuid}/unterlagen/{anhang}/pruefen` | admin.gkv.unterlagen.pruefen | auth role:staff can:gkv.view can:gkv.edit_application |
+| POST | `admin/gkv/antrag/{uuid}/unterlagen/{anhang}/uebernehmen` | admin.gkv.unterlagen.uebernehmen | auth role:staff can:gkv.view can:gkv.edit_application |
 | POST | `admin/gkv/antrag/{uuid}/zuweisen` | admin.gkv.zuweisen | auth role:staff can:gkv.view |
 | GET | `admin/gkv/einstellungen` | admin.gkv.einstellungen | auth role:staff can:gkv.view role:admin |
 | POST | `admin/gkv/einstellungen/{user}` | admin.gkv.einstellungen.speichern | auth role:staff can:gkv.view role:admin |
@@ -234,9 +239,12 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | PUT | `admin/gkv/krankenkassen/{id}/stammdaten` | admin.gkv.kasse.stammdaten | auth role:staff can:gkv.view can:gkv.manage_companies |
 | POST | `admin/gkv/krankenkassen/{id}/tarife` | admin.gkv.kasse.tarif | auth role:staff can:gkv.view can:gkv.manage_companies |
 | POST | `admin/gkv/krankenkassen/{id}/tarife/{tarif}/umschalten` | admin.gkv.kasse.tarif.umschalten | auth role:staff can:gkv.view can:gkv.manage_companies |
+| PUT | `admin/gkv/krankenkassen/{id}/unterlagen` | admin.gkv.kasse.unterlagen | auth role:staff can:gkv.view can:gkv.manage_companies |
 | POST | `admin/gkv/krankenkassen/{id}/vermittler-id` | admin.gkv.kasse.vermittler | auth role:staff can:gkv.view can:gkv.manage_vermittler_id |
 | PUT | `admin/gkv/krankenkassen/{id}/versand` | admin.gkv.kasse.versand | auth role:staff can:gkv.view can:gkv.manage_contacts |
 | GET | `admin/gkv/krankenkassen/{id}/{tab?}` | admin.gkv.kasse.show | auth role:staff can:gkv.view |
+| GET | `admin/gkv/kundenzuordnung` | admin.gkv.zuordnungen | auth role:staff can:gkv.view can:gkv.manage_kundenzuordnung |
+| POST | `admin/gkv/kundenzuordnung/{id}/entscheiden` | admin.gkv.zuordnungen.entscheiden | auth role:staff can:gkv.view can:gkv.manage_kundenzuordnung |
 | GET | `admin/gkv/postfach` | admin.gkv.postfach | auth role:staff can:gkv.view can:gkv.manage_postfach |
 | POST | `admin/gkv/postfach/{mail}/zuordnen` | admin.gkv.postfach.zuordnen | auth role:staff can:gkv.view can:gkv.manage_postfach |
 | GET | `admin/gkv/provisionen` | admin.gkv.provisionen.index | auth role:staff can:gkv.view can:gkv.manage_provisions |
@@ -520,6 +528,7 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `forgot-password` | password.email | guest throttle:passwort-reset |
 | GET | `forgot-password/gesendet` | password.request.sent | guest |
 | GET | `gesundheit` | health.pulse | throttle:60,1 healthtoken |
+| GET | `gkv/anhaenge/{anhang}` | gkv.anhang.datei | auth signed |
 | GET | `gkv/dokumente/{dokument}` | gkv.dokument.datei | auth signed |
 | GET | `hilfe` | support.form |  |
 | POST | `hilfe` | support.submit | throttle:8,1 |
@@ -536,6 +545,9 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | GET | `partner` | partner.dashboard | auth role:partner |
 | GET | `partner/gkv` | partner.gkv | auth role:partner |
 | POST | `partner/gkv` | partner.gkv.store | auth role:partner |
+| GET | `partner/gkv/antrag/{uuid}` | partner.gkv.show | auth role:partner |
+| POST | `partner/gkv/antrag/{uuid}/unterlagen` | partner.gkv.unterlagen | auth role:partner |
+| POST | `partner/gkv/erfassen` | partner.gkv.erfassen | auth role:partner |
 | GET | `partner/kunden` | partner.customers | auth role:partner |
 | GET | `partner/kunden/{id}` | partner.customer | auth role:partner |
 | GET | `partner/profil` | partner.profile | auth role:partner |

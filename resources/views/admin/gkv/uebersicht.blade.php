@@ -8,7 +8,7 @@
         </div>
     </div>
     @can('gkv.create_application')
-        <a href="{{ route('admin.gkv.create') }}" class="btn btn-primary">+ Neuer Antrag</a>
+        <a href="{{ route('admin.gkv.create') }}" class="btn btn-primary">+ Neuen Kunden anlegen / Antrag</a>
     @endcan
 </div>
 @include('admin.gkv._nav')
@@ -19,6 +19,9 @@
     <x-admin.kpi label="Versendet – Antwort offen" :wert="$kennzahlen['versendet']" symbol="inbox" :href="route('admin.gkv.index', ['status' => 'versendet'])" />
     <x-admin.kpi label="Versand fehlgeschlagen" :wert="$kennzahlen['fehler']" symbol="alert" ton="warn" :href="route('admin.gkv.index', ['status' => 'versand_fehlgeschlagen'])" />
     <x-admin.kpi label="Bestätigt / abgeschlossen" :wert="$kennzahlen['bestaetigt']" symbol="task" ton="gold" />
+    @if(\App\Services\Gkv\GkvKundenerfassungService::darfZuordnungSehen(auth()->user()))
+        <x-admin.kpi label="Kundenzuordnung offen" :wert="\App\Services\Gkv\GkvKundenerfassungService::offenePruefungen()" symbol="alert" ton="warn" :href="route('admin.gkv.zuordnungen')" />
+    @endif
 </div>
 
 @if($verwaltung !== [])

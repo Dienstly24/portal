@@ -24,7 +24,7 @@ class GkvAenderung extends Model
     public const BEREICHE = [
         'stammdaten' => 'Stammdaten', 'status' => 'Status', 'logo' => 'Logo', 'kontakt' => 'Kontakte',
         'vermittler_id' => 'Vermittler-ID', 'formular' => 'PDF & Formulare', 'versand' => 'E-Mail & Versand',
-        'rechte' => 'Berechtigungen',
+        'rechte' => 'Berechtigungen', 'unterlagen' => 'Unterlagen & Anhänge',
     ];
 
     protected $fillable = ['krankenkasse_id', 'bereich', 'aktion', 'objekt_id', 'alt', 'neu', 'grund', 'user_id'];

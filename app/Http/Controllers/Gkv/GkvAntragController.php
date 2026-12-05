@@ -6,18 +6,26 @@ use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Models\Document;
 use App\Models\Gkv\GkvAntrag;
+use App\Models\Gkv\GkvAntragDokument;
 use App\Models\Gkv\GkvKrankenkasse;
 use App\Models\Gkv\GkvTarif;
 use App\Models\KundenZugriff;
 use App\Models\User;
 use App\Services\Gkv\GkvAntragPdfService;
+use App\Services\Gkv\GkvAntragPruefung;
 use App\Services\Gkv\GkvAntragService;
+use App\Services\Gkv\GkvDokumentService;
+use App\Services\Gkv\GkvErfassung;
 use App\Services\Gkv\GkvFehler;
+use App\Services\Gkv\GkvKundenerfassungService;
+use App\Services\Gkv\GkvMoeglichesDuplikat;
 use App\Services\Gkv\GkvPostfachService;
 use App\Services\Gkv\GkvRechte;
+use App\Services\Gkv\GkvUnterlagen;
 use App\Services\Gkv\GkvVersandService;
 use App\Services\Gkv\Pdf\GkvFeldWerte;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 
 /**
@@ -39,58 +47,89 @@ class GkvAntragController extends Controller
         return view('admin.gkv.index', compact('antraege', 'status', 'zaehler'));
     }
 
+    /**
+     * Erfassung: neuen Kunden erfassen ODER einen sichtbaren Bestandskunden
+     * waehlen (Suche nur im eigenen Portfolio - nie im ganzen Kundenstamm).
+     */
     public function create(Request $request)
     {
+        $user = $request->user();
         $kunde = null;
         if ($request->filled('kunde')) {
-            $kunde = Customer::with('user')->find((string) $request->query('kunde'));
-            abort_if(! $kunde || ! $request->user()->canAccessCustomer($kunde->id), 403);
+            $id = (string) $request->query('kunde');
+            $kunde = Customer::with('user')->find($id);
+            if (! $kunde || ! $user->canAccessCustomer($kunde->id)) {
+                if ($kunde) {
+                    KundenZugriff::protokolliere($user, (string) $kunde->id, 'fremdzugriff');
+                }
+                $kunde = null;
+                session()->now('error', 'Kunde nicht gefunden.');
+            }
+        }
+        $treffer = collect();
+        $suche = trim((string) $request->query('suche', ''));
+        if (mb_strlen($suche) >= 2) {
+            $treffer = Customer::visibleTo($user)->search($suche)->with('user:id,name')->orderBy('customer_number')->limit(10)->get();
         }
         $kassen = GkvKrankenkasse::where('aktiv', true)->orderBy('name')->get()
-            ->filter(fn ($k) => GkvRechte::darf($request->user(), (int) $k->id, 'erstellen'));
+            ->filter(fn ($k) => GkvRechte::darf($user, (int) $k->id, 'erstellen'));
         $tarife = GkvTarif::whereIn('krankenkasse_id', $kassen->pluck('id'))->where('aktiv', true)->orderBy('name')->get();
+        $vorbelegung = $kunde ? GkvErfassung::ausKunde($kunde) : [];
 
-        return view('admin.gkv.create', compact('kunde', 'kassen', 'tarife'));
+        return view('admin.gkv.create', compact('kunde', 'kassen', 'tarife', 'treffer', 'suche', 'vorbelegung'));
     }
 
-    public function store(Request $request, GkvAntragService $service)
+    public function store(Request $request, GkvKundenerfassungService $service)
     {
         $data = $request->validate([
-            'customer_id' => 'required|string|max:36',
+            'customer_id' => 'nullable|string|max:36',
             'krankenkasse_id' => 'required|integer',
             'tarif_id' => 'nullable|integer',
             'beginn_datum' => 'nullable|date',
             'daten' => 'array',
             'daten.*' => 'nullable|string|max:500',
-        ]);
-        $kunde = Customer::find($data['customer_id']);
+            'andere_person' => 'nullable|boolean',
+            'andere_person_grund' => 'nullable|string|max:2000',
+        ] + GkvErfassung::regeln('person.', 'familie', 'required_without:customer_id|nullable'));
         $kasse = GkvKrankenkasse::find($data['krankenkasse_id']);
-        if (! $kunde || ! $kasse) {
-            return back()->withInput()->with('error', 'Kunde oder Kasse nicht gefunden.');
+        if (! $kasse) {
+            return back()->withInput()->with('error', 'Kasse nicht gefunden.');
         }
         $tarif = ! empty($data['tarif_id']) ? GkvTarif::find($data['tarif_id']) : null;
         $daten = array_intersect_key(array_filter((array) ($data['daten'] ?? []), fn ($v) => $v !== null && $v !== ''), array_flip(GkvFeldWerte::ANTRAG_DATEN));
+        $erfassung = GkvErfassung::normalisiere((array) ($data['person'] ?? []), (array) ($data['familie'] ?? []));
 
         try {
-            $antrag = $service->anlegen($request->user(), $kunde, $kasse, $daten, $tarif);
-            if (! empty($data['beginn_datum'])) {
-                $antrag->beginn_datum = $data['beginn_datum'];
-                $antrag->save();
-            }
+            $antrag = ! empty($data['customer_id'])
+                ? $service->mitBestandskunde($request->user(), (string) $data['customer_id'], $kasse, $daten, $tarif,
+                    trim((string) ($erfassung['vorname'] ?? '')) !== '' ? $erfassung : null)
+                : $service->erfassen($request->user(), $erfassung, $kasse, $daten, $tarif, (bool) ($data['andere_person'] ?? false), $data['andere_person_grund'] ?? null);
+        } catch (GkvMoeglichesDuplikat $e) {
+            return back()->withInput()->with('warning', $e->getMessage())->with('duplikate', array_map(fn ($t) => [
+                'id' => (string) $t['kunde']->id, 'name' => $t['kunde']->user?->name, 'nummer' => $t['kunde']->customer_number,
+                'geburtsdatum' => $t['kunde']->birth_date ? Carbon::parse($t['kunde']->birth_date)->format('d.m.Y') : null,
+                'ort' => trim(($t['kunde']->address_zip ?? '').' '.($t['kunde']->address_city ?? '')), 'score' => $t['score'], 'gruende' => $t['gruende'],
+            ], $e->treffer));
         } catch (GkvFehler $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
+        if (! empty($data['beginn_datum'])) {
+            $antrag->beginn_datum = $data['beginn_datum'];
+            $antrag->save();
+        }
 
+        // EINE Rueckmeldung fuer jeden Weg (neu, verdeckt zugeordnet, Pruefung)
         return redirect()->route('admin.gkv.show', $antrag->uuid)->with('success', 'Antrag '.$antrag->vorgangsnummer.' angelegt.');
     }
 
     public function show(Request $request, string $uuid)
     {
         $antrag = $this->authorizeAntrag($request, $uuid);
-        $antrag->load(['customer.user', 'krankenkasse', 'tarif', 'verlauf', 'zuweisungen', 'nachrichten.email', 'pdfDokument', 'vorlage', 'bearbeiter', 'ersteller']);
-        KundenZugriff::protokolliere($request->user(), $antrag->customer_id, 'view', $antrag->id);
-
+        $antrag->load(['customer.user', 'krankenkasse', 'tarif', 'verlauf', 'zuweisungen', 'nachrichten.email', 'pdfDokument', 'vorlage', 'bearbeiter', 'ersteller', 'dokumente.dokument', 'dokumente.hinzugefuegtVon', 'dokumente.geprueftVon']);
         $user = $request->user();
+        $akteSichtbar = $antrag->kundenakteSichtbarFuer($user);
+        KundenZugriff::protokolliere($user, $antrag->customer_id, 'view', $antrag->id);
+
         $moeglich = array_values(array_filter(GkvAntrag::UEBERGAENGE[$antrag->status] ?? [], fn ($s) => $s !== 'versendet' || ($antrag->krankenkasse->versandweg ?? 'email') !== 'email'));
         if ($user->role === 'admin' && ! in_array($antrag->status, GkvAntrag::ENDZUSTAENDE, true)) {
             $moeglich[] = 'zurueckgezogen';
@@ -102,7 +141,18 @@ class GkvAntragController extends Controller
         $empfaenger = app(GkvVersandService::class)->empfaenger($antrag);
         $darfSenden = GkvRechte::darf($user, (int) $antrag->krankenkasse_id, 'senden');
 
-        return view('admin.gkv.show', compact('antrag', 'moeglich', 'mitarbeiter', 'downloadUrl', 'empfaenger', 'darfSenden'));
+        $pruefung = GkvAntragPruefung::fuer($antrag);
+        // Ohne Akteneinsicht nur die EIGENEN Anhaenge im Detail (Abschnitt 29)
+        $anhaenge = collect($pruefung['anhaenge'])->filter(fn ($z) => $akteSichtbar || (int) $z['anhang']->hinzugefuegt_von === (int) $user->id)->values();
+        $fremdeAnhaenge = count($pruefung['anhaenge']) - $anhaenge->count();
+        $vorhandene = in_array($antrag->status, GkvDokumentService::AENDERBAR_IN, true)
+            ? app(GkvDokumentService::class)->wiederverwendbar($antrag, $user) : collect();
+        $zuordnungSichtbar = GkvKundenerfassungService::darfZuordnungSehen($user);
+        $zuordnungen = $zuordnungSichtbar ? $antrag->zuordnungen()->with(['erfasser:id,name', 'entscheider:id,name'])->get() : collect();
+        $abweichungen = $akteSichtbar && $antrag->erfassung ? $this->abweichungen($antrag) : [];
+
+        return view('admin.gkv.show', compact('antrag', 'moeglich', 'mitarbeiter', 'downloadUrl', 'empfaenger', 'darfSenden',
+            'akteSichtbar', 'pruefung', 'anhaenge', 'fremdeAnhaenge', 'vorhandene', 'zuordnungSichtbar', 'zuordnungen', 'abweichungen'));
     }
 
     public function status(Request $request, string $uuid, GkvAntragService $service)
@@ -126,22 +176,104 @@ class GkvAntragController extends Controller
     public function daten(Request $request, string $uuid)
     {
         $antrag = $this->authorizeAntrag($request, $uuid);
+        abort_unless($request->user()->can('gkv.edit_application'), 403);
         abort_unless(in_array($antrag->status, ['entwurf', 'in_pruefung', 'bereit', 'genehmigt', 'versendet', 'bestaetigt'], true), 422);
-        $data = $request->validate([
+        $regeln = [
             'beginn_datum' => 'nullable|date',
             'mitgliedsnummer' => 'nullable|string|max:30',
             'daten' => 'array',
             'daten.*' => 'nullable|string|max:500',
-        ]);
+        ];
+        if ($antrag->status === 'entwurf' && $request->has('person')) {
+            $regeln += GkvErfassung::regeln();
+        }
+        $data = $request->validate($regeln);
         if ($antrag->status === 'entwurf') {
             $antrag->beginn_datum = $data['beginn_datum'] ?? null;
             $antrag->antrag_daten = array_intersect_key(array_filter((array) ($data['daten'] ?? []), fn ($v) => $v !== null && $v !== ''), array_flip(GkvFeldWerte::ANTRAG_DATEN));
+            if (isset($data['person'])) {
+                // Nur die Angaben DIESES Antrags - die Kundenakte bleibt unberuehrt
+                $antrag->erfassung = GkvErfassung::normalisiere((array) $data['person'], (array) ($data['familie'] ?? []));
+            }
         }
         $antrag->mitgliedsnummer = $data['mitgliedsnummer'] ?? $antrag->mitgliedsnummer;
         $antrag->save();
         app(GkvAntragService::class)->verlauf($antrag, $request->user(), 'daten', null, null, 'Antragsdaten bearbeitet');
 
         return back()->with('success', 'Gespeichert.');
+    }
+
+    public function unterlagenHochladen(Request $request, string $uuid, GkvDokumentService $service)
+    {
+        $antrag = $this->authorizeAntrag($request, $uuid);
+        $request->validate([
+            'dateien' => 'required|array|min:1|max:10',
+            'dateien.*' => 'required|file|max:15360|mimes:pdf,jpg,jpeg,png',
+            'dokumenttyp' => 'nullable|in:'.implode(',', array_keys(GkvUnterlagen::TYPEN)),
+        ]);
+
+        return $this->ausfuehren(fn () => $service->hochladen($antrag, $request->user(), array_values((array) $request->file('dateien')), $request->input('dokumenttyp')),
+            'Datei(en) hochgeladen und in der Kundenakte abgelegt. Bitte prüfen.');
+    }
+
+    public function unterlageZuordnen(Request $request, string $uuid, GkvDokumentService $service)
+    {
+        $antrag = $this->authorizeAntrag($request, $uuid);
+        $data = $request->validate(['document_id' => 'required|uuid', 'dokumenttyp' => 'nullable|in:'.implode(',', array_keys(GkvUnterlagen::TYPEN))]);
+
+        return $this->ausfuehren(fn () => $service->zuordnen($antrag, $request->user(), $data['document_id'], $data['dokumenttyp'] ?? null), 'Dokument zugeordnet. Bitte prüfen.');
+    }
+
+    public function unterlagePruefen(Request $request, string $uuid, int $anhang, GkvDokumentService $service)
+    {
+        $antrag = $this->authorizeAntrag($request, $uuid);
+        $data = $request->validate([
+            'status' => 'required|in:'.implode(',', array_keys(GkvAntragDokument::STATUS)),
+            'dokumenttyp' => 'nullable|in:'.implode(',', array_keys(GkvUnterlagen::TYPEN)),
+            'gueltig_bis' => 'nullable|date',
+            'mitsenden' => 'nullable|boolean',
+            'notiz' => 'nullable|string|max:1000',
+        ]);
+        $data['mitsenden'] = $request->boolean('mitsenden');
+
+        return $this->ausfuehren(fn () => $service->pruefen($antrag, $request->user(), $anhang, $data), 'Prüfung gespeichert.');
+    }
+
+    public function unterlageEntfernen(Request $request, string $uuid, int $anhang, GkvDokumentService $service)
+    {
+        $antrag = $this->authorizeAntrag($request, $uuid);
+
+        return $this->ausfuehren(fn () => $service->entfernen($antrag, $request->user(), $anhang), 'Anhang entfernt - das Dokument bleibt in der Kundenakte.');
+    }
+
+    public function unterlageUebernehmen(Request $request, string $uuid, int $anhang, GkvDokumentService $service)
+    {
+        $antrag = $this->authorizeAntrag($request, $uuid);
+        $data = $request->validate(['felder' => 'required|array|min:1', 'felder.*' => 'in:'.implode(',', array_keys(GkvErfassung::PERSON))]);
+
+        return $this->ausfuehren(fn () => $service->uebernehmen($antrag, $request->user(), $anhang, $data['felder']), 'Ausgewählte Angaben übernommen.');
+    }
+
+    /**
+     * Abweichungen der Antragsangaben von der Kundenakte - nur fuer Nutzer
+     * mit Akteneinsicht. Die Akte wird NICHT automatisch angepasst.
+     *
+     * @return list<array{label: string, akte: string, antrag: string}>
+     */
+    private function abweichungen(GkvAntrag $antrag): array
+    {
+        $akte = GkvErfassung::ausKunde($antrag->customer);
+        $out = [];
+        foreach (GkvErfassung::PERSON as $f => $label) {
+            $a = trim((string) ($akte[$f] ?? ''));
+            $n = trim((string) (((array) $antrag->erfassung)[$f] ?? ''));
+            if ($n !== '' && mb_strtolower($a) !== mb_strtolower($n)) {
+                $out[] = ['label' => $label, 'akte' => in_array($f, ['iban', 'versichertennummer', 'rentenversicherungsnummer'], true) && $a !== '' ? '••• '.mb_substr($a, -4) : ($a !== '' ? $a : '–'),
+                    'antrag' => in_array($f, ['iban', 'versichertennummer', 'rentenversicherungsnummer'], true) ? '••• '.mb_substr($n, -4) : $n];
+            }
+        }
+
+        return $out;
     }
 
     public function pdf(Request $request, string $uuid, GkvAntragPdfService $service)

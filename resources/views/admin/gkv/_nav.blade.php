@@ -10,6 +10,9 @@
     @can('gkv.manage_provisions')
         <a href="{{ route('admin.gkv.provisionen.index') }}" class="tab {{ request()->routeIs('admin.gkv.provisionen.*') ? 'active' : '' }}">Provisionen</a>
     @endcan
+    @if(\App\Services\Gkv\GkvKundenerfassungService::darfZuordnungSehen(auth()->user()))
+        <a href="{{ route('admin.gkv.zuordnungen') }}" class="tab {{ request()->routeIs('admin.gkv.zuordnungen') ? 'active' : '' }}">Kundenzuordnung</a>
+    @endif
     @if(auth()->user()->role === 'admin')
         <a href="{{ route('admin.gkv.einstellungen') }}" class="tab {{ request()->routeIs('admin.gkv.einstellungen') ? 'active' : '' }}">Einstellungen</a>
         <a href="{{ route('admin.gkv.sicherheit') }}" class="tab {{ request()->routeIs('admin.gkv.sicherheit') ? 'active' : '' }}">Sicherheit</a>

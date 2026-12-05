@@ -14,7 +14,10 @@ use Illuminate\Mail\Mailables\Envelope;
  */
 class GkvAntragMail extends Mailable
 {
-    public function __construct(public GkvAntrag $antrag, private string $pdf, private string $dateiname)
+    /**
+     * @param  list<array{name: string, inhalt: string, mime: string}>  $anhaenge  Antragsformular zuerst, dann die Nachweise
+     */
+    public function __construct(public GkvAntrag $antrag, private array $anhaenge)
     {
     }
 
@@ -25,8 +28,12 @@ class GkvAntragMail extends Mailable
 
     public function mailText(): string
     {
+        $liste = count($this->anhaenge) > 1
+            ? "\n\nAnlagen:\n- ".implode("\n- ", array_column($this->anhaenge, 'name'))
+            : '';
+
         return "Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie den Mitgliedsantrag mit der Vorgangsnummer "
-            .$this->antrag->vorgangsnummer.".\nVermittler-ID: ".$this->antrag->vermittler_id_used
+            .$this->antrag->vorgangsnummer.".\nVermittler-ID: ".$this->antrag->vermittler_id_used.$liste
             ."\n\nBitte geben Sie bei Rueckfragen die Vorgangsnummer im Betreff an.\n\nMit freundlichen Gruessen\nDienstly24";
     }
 
@@ -44,6 +51,6 @@ class GkvAntragMail extends Mailable
 
     public function attachments(): array
     {
-        return [Attachment::fromData(fn () => $this->pdf, $this->dateiname)->withMime('application/pdf')];
+        return array_map(fn (array $a) => Attachment::fromData(fn () => $a['inhalt'], $a['name'])->withMime($a['mime']), $this->anhaenge);
     }
 }

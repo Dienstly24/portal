@@ -84,6 +84,10 @@ Regeln fuer jede Schemaaenderung: siehe Abschnitt "Aenderungsregeln" unten.
 | `gkv_formular_versionen` (05.12.2026) | + `dateiname`, `gueltig_ab`, `gueltig_bis` |
 | `gkv_aenderungen` | append-only Aenderungsverlauf der Kassen-Einstellungen: `krankenkasse_id` nullOnDelete, `bereich`, `aktion`, `objekt_id`, `alt`/`neu` JSON, `grund`, `user_id` |
 | `gkv_benutzer_rechte` | ausdruecklich erteilte GKV-Rechte je Nutzer (`recht` gkv.*, UNIQUE user+recht, `erteilt_von`) |
+| `gkv_antraege` (05.12.2026, Abschnitt 28/29) | + `erfassung` (encrypted:array, Momentaufnahme der Erfassung = einzige PDF-Quelle, hidden), `kunden_zuordnung` (neu/bestand/pruefung, nur ueber Dienst) |
+| `documents` (05.12.2026) | + `nachweis_typ`, `gueltig_bis` (GKV-Nachweise) |
+| `gkv_kundenzuordnungen` | je Erfassung eine Zeile: `art`, `status` offen/erledigt, `kunde_id`, `kandidaten` (verschluesselt), Erfasser, Partner, Grund, einmalige Entscheidung; unveraenderlich, nie geloescht |
+| `gkv_antrag_dokumente` | Antrag <-> `documents`: `dokumenttyp`, `status` ungeprueft/geprueft/abgelehnt, `mitsenden`, geprueft/entfernt/versendet; UNIQUE antrag+dokument, nach Versand unveraenderlich |
 | `users.beschaeftigungsart` | angestellt / frei (freie Mitarbeiter), nullable |
 | `sicherheits_alarme` | Alarme (massenzugriff, fremdzugriffe, neue_ip, bulk_api, export_versuch), `dedupe_key` UNIQUE |
 

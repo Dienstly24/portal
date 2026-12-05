@@ -6197,6 +6197,37 @@ Vollstaendig in `docs/GKV_ZENTRALE.md`, Bedienung arabisch in
   bewusst ersetzt), angepasst `GkvOberflaecheTest`, `GkvRechteTest`,
   `GkvPartnerApiTest`, `AdminNavigationTest`.
 
+## GKV-Kundenerfassung + verdeckte Kundenerkennung (Abschnitte 28/29, 05.12.2026)
+
+Vollstaendig in `docs/GKV_KUNDENERFASSUNG.md`. Kurzfassung:
+
+- **Kein paralleler Kundenstamm**: "Neuen Kunden anlegen" im GKV-Modul
+  (`GkvKundenerfassungService`) legt normale `customers` an. Was erfasst
+  wurde, steht verschluesselt in `gkv_antraege.erfassung` - das PDF liest
+  dann NUR diese Momentaufnahme (`GkvFeldWerte::ausErfassung`), nie die Akte.
+- **Verdeckte Erkennung (KRITISCH)**: abgeglichen wird gegen den GANZEN
+  Bestand, gezeigt nur, was der Erfasser sehen darf (Personal
+  `canAccessCustomer`, Partner eigene Partnerfirma). Verdeckt eindeutig ->
+  Antrag haengt am Bestandskunden; verdeckt unsicher -> vorlaeufiger Kunde +
+  offene Pruefung. JEDER Weg gibt dieselbe Antwort. Der Erfasser bekommt
+  NIE automatisch Aktenzugriff (`employee_customers`/`partner_id` werden
+  auch bei echter Neuanlage nicht gesetzt - sonst verriete der Unterschied
+  den Bestandskunden); ohne Akteneinsicht zeigt der Antrag nur den erfassten
+  Namen und eigene Anhaenge. Fremde/erfundene Kunden-IDs: dieselbe Meldung.
+- **Interne Kundenzuordnung** `/admin/gkv/kundenzuordnung`: nur "alle Kunden
+  sehen" + Recht `gkv.manage_kundenzuordnung` (keine Rolle hat es von Haus
+  aus). Entscheidung einmalig mit Notiz (gleiche Person = Merge, andere
+  Person), Zustaendigkeit nur dort; KEIN Antragsverlauf-Eintrag.
+  `gkv_kundenzuordnungen` ist unveraenderlich.
+- **Unterlagen**: `documents` (Kundenakte) + `gkv_antrag_dokumente`
+  (Pruefstatus, mitsenden). Upload nach Inhalt geprueft, Analyse nur
+  Vorschlag, Uebernahme nur angekreuzt. Signierte Links, Zugriffe in
+  `kunden_zugriffslog`. Regeln je Kasse (`config.unterlagen`/`anhang`);
+  ohne Regel wird nichts verlangt.
+- **Pruefliste** `GkvAntragPruefung` sperrt Freigabe, manuelles "versendet"
+  und E-Mail-Versand; der Versand haengt PDF + gepruefte Anhaenge an.
+- Tests: `GkvKundenerfassungTest`.
+
 ## Offene Themen / wartet auf den Betreiber
 
 - **SEC-1/SEC-2 Inbetriebnahme** (Code ist fertig und seit 03.09.2026

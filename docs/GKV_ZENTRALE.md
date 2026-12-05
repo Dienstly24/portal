@@ -133,6 +133,8 @@ Recht zusaetzlich), `GkvPartnerApiTest` (ID an der Kasse statt Config),
 
 ## Offen (naechste Phasen)
 
+- Phase 2 (Abschnitte 28/29: Kundenerfassung, Unterlagen, verdeckte Kundenerkennung) ist gebaut: `docs/GKV_KUNDENERFASSUNG.md`.
+
 Phase 2 Kundenregistrierung (Suche, Datenpruefung, Familie), Phase 3
 PDF-Pruefung/Freigabe/Versandkopien, Phase 4 Postfach-Anhaenge/Aufgaben/
 erweiterte Status, Phase 5 Provisionsstatus (Offen/Verguetet/

@@ -33,6 +33,49 @@ class GkvAntragService
     public function anlegen(User $user, Customer $kunde, GkvKrankenkasse $kasse, array $daten = [], ?GkvTarif $tarif = null): GkvAntrag
     {
         $partnerId = $this->darfFuerKundenAnlegen($user, $kunde);
+
+        return $this->erstelle($user, $kunde, $kasse, $daten, $tarif, $partnerId, null, null);
+    }
+
+    /**
+     * Anlage aus der Kundenerfassung (Phase 2). Der Kunde wurde INTERN
+     * ermittelt (GkvKundenerfassungService) - der Erfasser bekommt dadurch
+     * KEINEN Zugriff auf dessen Akte; er arbeitet mit $erfassung.
+     *
+     * @internal nur fuer App\Services\Gkv\GkvKundenerfassungService
+     *
+     * @param  array<string, mixed>  $daten
+     * @param  array<string, mixed>  $erfassung
+     */
+    public function anlegenAusErfassung(User $user, Customer $kunde, GkvKrankenkasse $kasse, array $daten, ?GkvTarif $tarif, ?string $partnerId, array $erfassung, string $zuordnung): GkvAntrag
+    {
+        return $this->erstelle($user, $kunde, $kasse, $daten, $tarif, $partnerId, $erfassung, $zuordnung);
+    }
+
+    /**
+     * Gemeinsame Pruefung vor jeder Anlage (Recht, Kasse aktiv, Vermittler-ID).
+     */
+    public function vorabPruefen(User $user, GkvKrankenkasse $kasse, ?GkvTarif $tarif = null): string
+    {
+        if ($user->role !== 'partner') {
+            GkvRechte::pruefe($user, (int) $kasse->id, 'erstellen');
+        }
+        if (! $kasse->aktiv) {
+            throw new GkvFehler("{$kasse->name} ist nicht aktiv.");
+        }
+        if ($tarif && (int) $tarif->krankenkasse_id !== (int) $kasse->id) {
+            throw new GkvFehler('Der Tarif gehoert nicht zu dieser Kasse.');
+        }
+
+        return $this->vermittlerIds->fuer($kasse, $user);
+    }
+
+    /**
+     * @param  array<string, mixed>  $daten
+     * @param  array<string, mixed>|null  $erfassung
+     */
+    private function erstelle(User $user, Customer $kunde, GkvKrankenkasse $kasse, array $daten, ?GkvTarif $tarif, ?string $partnerId, ?array $erfassung, ?string $zuordnung): GkvAntrag
+    {
         if ($user->role !== 'partner') {
             GkvRechte::pruefe($user, (int) $kasse->id, 'erstellen');
         }
@@ -47,9 +90,10 @@ class GkvAntragService
         // Vor der Transaktion: ohne Vermittler-ID entsteht gar nichts
         $vermittlerId = $this->vermittlerIds->fuer($kasse, $user);
 
-        return DB::transaction(function () use ($user, $kunde, $kasse, $daten, $tarif, $partnerId, $vermittlerId) {
-            $antrag = new GkvAntrag(['antrag_daten' => $daten, 'tarif_id' => $tarif?->id]);
+        return DB::transaction(function () use ($user, $kunde, $kasse, $daten, $tarif, $partnerId, $vermittlerId, $erfassung, $zuordnung) {
+            $antrag = new GkvAntrag(['antrag_daten' => $daten, 'tarif_id' => $tarif?->id, 'erfassung' => $erfassung]);
             $antrag->forceFill([
+                'kunden_zuordnung' => $zuordnung,
                 'vorgangsnummer' => $this->naechsteVorgangsnummer(),
                 'customer_id' => $kunde->id,
                 'created_by' => $user->id,
@@ -106,9 +150,16 @@ class GkvAntragService
             }
             if ($neu === 'genehmigt' && $alt === 'in_pruefung') {
                 GkvRechte::pruefe($user, (int) $antrag->krankenkasse_id, 'genehmigen');
+                // Freigegeben wird nur ein vollstaendiger Antrag: Angaben,
+                // verlangte Unterlagen geprueft, Anhaenge in den Grenzen der Kasse
+                GkvAntragPruefung::verlangeVollstaendig($antrag, 'Freigabe');
             }
             if (in_array($neu, ['versendet', 'versand_fehlgeschlagen', 'bestaetigt', 'abgelehnt'], true)) {
                 GkvRechte::pruefe($user, (int) $antrag->krankenkasse_id, 'senden');
+            }
+            if ($neu === 'versendet') {
+                // Auch der Versand ueber Portal/Post wird erst nach vollstaendiger Pruefliste vermerkt
+                GkvAntragPruefung::verlangeVollstaendig($antrag, 'Versand');
             }
             if (in_array($neu, GkvAntrag::BEGRUENDUNG_PFLICHT, true) && $notiz === '') {
                 throw new GkvFehler('Fuer diesen Status ist eine Begruendung Pflicht.');

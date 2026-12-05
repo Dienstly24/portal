@@ -5,15 +5,19 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
+/**
+ * @property Carbon|null $gueltig_bis Ablauf eines Nachweises (GKV-Unterlagen)
+ */
 class Document extends Model
 {
     protected $keyType = 'string';
     public $incrementing = false;
     protected $fillable = ['customer_id', 'customer_family_id', 'contract_id', 'intake_batch', 'category', 'file_name', 'file_path', 'disk', 'visibility', 'color', 'uploaded_by', 'updated_by', 'file_size', 'content_hash', 'duplicate_of',
-        'ai_status', 'ai_type', 'ai_confidence', 'ai_source', 'ki_freigabe_offen', 'ai_summary', 'ai_extracted', 'ai_error', 'ai_processed_at', 'page_count', 'vermittler_import_id'];
+        'ai_status', 'ai_type', 'ai_confidence', 'ai_source', 'ki_freigabe_offen', 'ai_summary', 'ai_extracted', 'ai_error', 'ai_processed_at', 'page_count', 'vermittler_import_id', 'nachweis_typ', 'gueltig_bis'];
 
     public const CATEGORIES = ['contract' => 'Verträge', 'police' => 'Policen', 'invoice' => 'Rechnungen', 'identity' => 'Identität', 'claim' => 'Schaden', 'other' => 'Sonstige'];
 
@@ -162,6 +166,8 @@ class Document extends Model
             // verlassen.
             'ai_summary' => 'encrypted',
             'ai_processed_at' => 'datetime',
+            // GKV Phase 2: bestaetigter Ablauf eines Nachweises (Ausweis ...)
+            'gueltig_bis' => 'date',
         ];
     }
 
