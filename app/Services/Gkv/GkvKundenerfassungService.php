@@ -16,8 +16,12 @@ use App\Services\Matching\CustomerMatchingService;
 use App\Services\Matching\MatchResult;
 use App\Support\Anschrift;
 use App\Support\GermanPhone;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Kundenerfassung im GKV-Modul (Abschnitte 28 und 29) - der EINE Weg, auf dem
@@ -41,6 +45,18 @@ use Illuminate\Support\Str;
  *
  * Bewusst NICHT: eine eigene GKV-Kundentabelle. Kunden entstehen im
  * zentralen Kundenstamm (customers/users) ueber denselben Nummernkreis.
+ *
+ * Anti-Enumeration (Folgeauftrag zu PR 456):
+ * - GLEICHLAUF: jede Erfassung dauert mindestens
+ *   `dienstly24.gkv_erfassung.mindestdauer_ms` - auch bei Fehlern. Ohne das
+ *   waere "neu" (Konto + Passwort-Hash + Kundennummer) messbar langsamer als
+ *   "verdeckt erkannt". Der verdeckte Weg rechnet zusaetzlich einen
+ *   Passwort-Hash, damit auch die CPU-Last gleich bleibt.
+ * - SPERRE je Geburtsdatum (Cache::lock): zwei gleichzeitige Erfassungen
+ *   derselben Person laufen nacheinander - die zweite findet die erste
+ *   und legt keinen zweiten Kunden an.
+ * - ALARM, wenn ein Konto auffaellig oft verdeckte Treffer erzeugt
+ *   (systematisches Abtasten des Kundenstamms).
  */
 class GkvKundenerfassungService
 {
@@ -70,6 +86,15 @@ class GkvKundenerfassungService
      */
     public function erfassen(User $user, array $erfassung, GkvKrankenkasse $kasse, array $daten = [], ?GkvTarif $tarif = null, bool $anderePerson = false, ?string $grund = null): GkvAntrag
     {
+        return $this->gleichlauf(fn () => $this->erfassenIntern($user, $erfassung, $kasse, $daten, $tarif, $anderePerson, $grund));
+    }
+
+    /**
+     * @param  array<string, mixed>  $erfassung
+     * @param  array<string, mixed>  $daten
+     */
+    private function erfassenIntern(User $user, array $erfassung, GkvKrankenkasse $kasse, array $daten, ?GkvTarif $tarif, bool $anderePerson, ?string $grund): GkvAntrag
+    {
         $partner = $this->erfasserPruefen($user);
         // Recht, Kasse und Vermittler-ID ZUERST - die Antwort darf nie davon
         // abhaengen, ob die Person bekannt ist.
@@ -80,6 +105,26 @@ class GkvKundenerfassungService
             }
         }
 
+        // Gleichzeitige Erfassungen derselben Person nacheinander: Suche und
+        // Anlage geschehen unter EINER Sperre je Geburtsdatum.
+        $sperre = Cache::lock('gkv-erfassung:'.sha1((string) $erfassung['geburtsdatum']), 30);
+        try {
+            $antrag = $sperre->block((int) config('dienstly24.gkv_erfassung.sperre_warten_s', 15),
+                fn () => $this->erfassenGesperrt($user, $partner, $erfassung, $kasse, $daten, $tarif, $anderePerson, $grund));
+        } catch (LockTimeoutException) {
+            throw new GkvFehler('Das System ist gerade ausgelastet - bitte in einem Moment erneut absenden.');
+        }
+        $this->verdeckteTrefferPruefen($user);
+
+        return $antrag;
+    }
+
+    /**
+     * @param  array<string, mixed>  $erfassung
+     * @param  array<string, mixed>  $daten
+     */
+    private function erfassenGesperrt(User $user, ?Partner $partner, array $erfassung, GkvKrankenkasse $kasse, array $daten, ?GkvTarif $tarif, bool $anderePerson, ?string $grund): GkvAntrag
+    {
         $kandidaten = $this->kandidaten($erfassung);
         $sichtbar = array_values(array_filter($kandidaten, fn ($t) => $t['score'] >= self::SCHWELLE_HINWEIS && $this->darfSehen($user, $partner, $t['kunde'])));
         $verdeckt = array_values(array_filter($kandidaten, fn ($t) => ! $this->darfSehen($user, $partner, $t['kunde'])));
@@ -101,6 +146,11 @@ class GkvKundenerfassungService
         };
 
         return DB::transaction(function () use ($user, $partner, $erfassung, $kasse, $daten, $tarif, $eindeutig, $art, $kandidaten, $grund) {
+            if ($eindeutig !== null) {
+                // Gleiche CPU-Last wie die Neuanlage (Passwort-Hash des neuen
+                // Kontos) - das Ergebnis wird verworfen.
+                Hash::make(Str::random(40));
+            }
             $kunde = $eindeutig ?? $this->kundeAnlegen($user, $partner, $erfassung, mitFamilie: $art !== 'pruefung');
             $zuordnung = match ($art) {
                 'bestand_automatisch' => 'bestand',
@@ -132,6 +182,15 @@ class GkvKundenerfassungService
      */
     public function mitBestandskunde(User $user, string $kundeId, GkvKrankenkasse $kasse, array $daten = [], ?GkvTarif $tarif = null, ?array $erfassung = null): GkvAntrag
     {
+        return $this->gleichlauf(fn () => $this->mitBestandskundeIntern($user, $kundeId, $kasse, $daten, $tarif, $erfassung));
+    }
+
+    /**
+     * @param  array<string, mixed>  $daten
+     * @param  array<string, mixed>|null  $erfassung
+     */
+    private function mitBestandskundeIntern(User $user, string $kundeId, GkvKrankenkasse $kasse, array $daten, ?GkvTarif $tarif, ?array $erfassung): GkvAntrag
+    {
         $partner = $this->erfasserPruefen($user);
         $this->antraege->vorabPruefen($user, $kasse, $tarif);
         $kunde = Customer::with('user')->find($kundeId);
@@ -153,6 +212,50 @@ class GkvKundenerfassungService
 
             return $antrag;
         });
+    }
+
+    /**
+     * Mindestdauer fuer JEDEN Ausgang (Erfolg, Hinweis, Fehler): die
+     * Antwortzeit darf nicht verraten, welcher interne Weg genommen wurde.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $fn
+     * @return T
+     */
+    private function gleichlauf(callable $fn): mixed
+    {
+        $start = hrtime(true);
+        try {
+            return $fn();
+        } finally {
+            $rest = (int) config('dienstly24.gkv_erfassung.mindestdauer_ms', 0) * 1000 - intdiv(hrtime(true) - $start, 1000);
+            if ($rest > 0) {
+                usleep($rest);
+            }
+        }
+    }
+
+    /**
+     * Systematisches Abtasten: erzeugt ein Konto in 24 Stunden auffaellig
+     * viele verdeckte Treffer (bekannte Personen ausserhalb seiner Sicht),
+     * bekommen die Admins einen Sicherheitsalarm. Der Erfasser merkt davon
+     * nichts; ein Fehler hier stoert die Erfassung nie.
+     */
+    private function verdeckteTrefferPruefen(User $user): void
+    {
+        try {
+            $grenze = (int) config('dienstly24.sicherheit.verdeckte_treffer_anzahl', 5);
+            $anzahl = GkvKundenzuordnung::where('erfasst_von', $user->id)
+                ->whereIn('art', ['bestand_automatisch', 'pruefung'])
+                ->where('created_at', '>=', now()->subDay())->count();
+            if ($grenze > 0 && $anzahl >= $grenze) {
+                app(SicherheitsMonitor::class)->alarm('verdeckte_treffer', (int) $user->id,
+                    'verdeckte_treffer:'.$user->id.':'.now()->format('Y-m-d'), ['anzahl_24h' => $anzahl]);
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     /** Partner des Erfassers (null bei Personal); alle anderen duerfen nicht erfassen. */

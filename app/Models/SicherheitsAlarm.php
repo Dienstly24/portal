@@ -15,6 +15,7 @@ class SicherheitsAlarm extends Model
         'neue_ip' => 'Anmeldung von neuer IP-Adresse',
         'bulk_api' => 'Massenhafte API-Anfragen',
         'export_versuch' => 'Exportversuch',
+        'verdeckte_treffer' => 'Auffällig viele Erfassungen bereits bekannter Personen',
     ];
 
     protected $fillable = ['typ', 'user_id', 'details', 'dedupe_key', 'erledigt_at', 'erledigt_von'];

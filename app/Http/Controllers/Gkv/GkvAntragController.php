@@ -141,10 +141,25 @@ class GkvAntragController extends Controller
         $empfaenger = app(GkvVersandService::class)->empfaenger($antrag);
         $darfSenden = GkvRechte::darf($user, (int) $antrag->krankenkasse_id, 'senden');
 
-        $pruefung = GkvAntragPruefung::fuer($antrag);
-        // Ohne Akteneinsicht nur die EIGENEN Anhaenge im Detail (Abschnitt 29)
-        $anhaenge = collect($pruefung['anhaenge'])->filter(fn ($z) => $akteSichtbar || (int) $z['anhang']->hinzugefuegt_von === (int) $user->id)->values();
-        $fremdeAnhaenge = count($pruefung['anhaenge']) - $anhaenge->count();
+        // Vorgangsberechtigung OHNE Akteneinsicht: Pruefliste, Anhaenge und
+        // Versandliste nur aus den EIGENEN Uploads - auch keine Anzahl der
+        // intern ergaenzten Unterlagen (sie verriete einen Bestandskunden).
+        $pruefung = GkvAntragPruefung::fuer($antrag, $akteSichtbar ? null : (int) $user->id);
+        $anhaenge = collect($pruefung['anhaenge']);
+        // Verlauf: Status und Fortschritt fuer alle; Text nur bei Rueckmeldungen
+        // an den Erfasser und eigenen Eintraegen - interne Notizen bleiben intern.
+        // Ohne Akteneinsicht nur Statuswechsel, Rueckmeldungen und eigene
+        // Eintraege - interne Arbeitsschritte (Unterlagen ergaenzt, Zuweisung,
+        // Postfach) verrieten sonst, wie intern mit dem Kunden gearbeitet wird.
+        $verlauf = $antrag->verlauf->reverse()
+            ->filter(fn ($v) => $akteSichtbar || $v->zu_status !== null || $v->fuer_erfasser || (int) $v->user_id === (int) $user->id)
+            ->map(fn ($v) => [
+                'at' => $v->created_at, 'aktion' => $v->aktion, 'von' => $v->von_status, 'zu' => $v->zu_status,
+                'notiz' => $akteSichtbar ? $v->notiz : $v->notizFuerErfasser((int) $user->id),
+                'rueckmeldung' => (bool) $v->fuer_erfasser,
+            ])->values();
+        // Kassen-Postfach (Schriftverkehr mit der Kasse) nur mit Akteneinsicht
+        $nachrichten = $akteSichtbar ? $antrag->nachrichten : collect();
         $vorhandene = in_array($antrag->status, GkvDokumentService::AENDERBAR_IN, true)
             ? app(GkvDokumentService::class)->wiederverwendbar($antrag, $user) : collect();
         $zuordnungSichtbar = GkvKundenerfassungService::darfZuordnungSehen($user);
@@ -152,7 +167,7 @@ class GkvAntragController extends Controller
         $abweichungen = $akteSichtbar && $antrag->erfassung ? $this->abweichungen($antrag) : [];
 
         return view('admin.gkv.show', compact('antrag', 'moeglich', 'mitarbeiter', 'downloadUrl', 'empfaenger', 'darfSenden',
-            'akteSichtbar', 'pruefung', 'anhaenge', 'fremdeAnhaenge', 'vorhandene', 'zuordnungSichtbar', 'zuordnungen', 'abweichungen'));
+            'akteSichtbar', 'pruefung', 'anhaenge', 'verlauf', 'nachrichten', 'vorhandene', 'zuordnungSichtbar', 'zuordnungen', 'abweichungen'));
     }
 
     public function status(Request $request, string $uuid, GkvAntragService $service)
@@ -304,9 +319,24 @@ class GkvAntragController extends Controller
     public function antworten(Request $request, string $uuid, GkvPostfachService $service)
     {
         $antrag = $this->authorizeAntrag($request, $uuid);
+        // Der Schriftverkehr mit der Kasse gehoert zur Kundenakte, nicht zum
+        // Vorgang des Erfassers - gleiche Antwort wie "nicht vorhanden".
+        if (! $antrag->kundenakteSichtbarFuer($request->user())) {
+            KundenZugriff::protokolliere($request->user(), null, 'fremdzugriff', $antrag->id);
+            abort(404);
+        }
         $data = $request->validate(['an' => 'required|email|max:255', 'betreff' => 'required|string|max:200', 'text' => 'required|string|max:20000']);
 
         return $this->ausfuehren(fn () => $service->antworten($antrag, $request->user(), $data['an'], $data['betreff'], $data['text']), 'Nachricht gesendet.');
+    }
+
+    /** Rueckmeldung an den Erfasser (nur mit Akteneinsicht, siehe Service). */
+    public function rueckmeldung(Request $request, string $uuid, GkvAntragService $service)
+    {
+        $antrag = $this->authorizeAntrag($request, $uuid);
+        $data = $request->validate(['text' => 'required|string|max:2000']);
+
+        return $this->ausfuehren(fn () => $service->rueckmeldung($antrag, $request->user(), $data['text']), 'Rückmeldung an den Erfasser gespeichert.');
     }
 
     /** Signierter Link (5 Minuten, an den Nutzer gebunden). */

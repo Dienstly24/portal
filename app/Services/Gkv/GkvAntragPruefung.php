@@ -16,6 +16,11 @@ use App\Models\Gkv\GkvFormularVersion;
 class GkvAntragPruefung
 {
     /**
+     * @param  int|null  $nurVon  Sicht eines Erfassers OHNE Akteneinsicht: es
+     *                            zaehlen nur SEINE Anhaenge. Was der Innendienst
+     *                            (etwa aus der Kundenakte) ergaenzt, bleibt fuer ihn
+     *                            unsichtbar - auch nicht als Dateiname, Anzahl oder
+     *                            "Unterlage liegt vor" (das verriete Bestandsdaten).
      * @return array{
      *   fehlende_angaben: list<string>,
      *   unterlagen: list<array{typ: string, label: string, grund: string, erfuellt: bool, geprueft: bool}>,
@@ -25,7 +30,7 @@ class GkvAntragPruefung
      *   vollstaendig: bool
      * }
      */
-    public static function fuer(GkvAntrag $antrag): array
+    public static function fuer(GkvAntrag $antrag, ?int $nurVon = null): array
     {
         $antrag->loadMissing(['krankenkasse', 'dokumente.dokument', 'pdfDokument']);
         $erfassung = (array) ($antrag->erfassung ?? []);
@@ -40,7 +45,8 @@ class GkvAntragPruefung
             $probleme[] = 'Fehlende Angabe: '.$f;
         }
 
-        $aktiv = $antrag->dokumente->filter(fn (GkvAntragDokument $a) => $a->aktiv() && $a->dokument);
+        $aktiv = $antrag->dokumente->filter(fn (GkvAntragDokument $a) => $a->aktiv() && $a->dokument
+            && ($nurVon === null || (int) $a->hinzugefuegt_von === $nurVon));
         $unterlagen = [];
         foreach (GkvUnterlagen::benoetigt($antrag) as $typ => $grund) {
             $passend = $aktiv->filter(fn (GkvAntragDokument $a) => $a->dokumenttyp === $typ && $a->status !== 'abgelehnt');

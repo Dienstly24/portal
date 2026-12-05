@@ -6226,7 +6226,33 @@ Vollstaendig in `docs/GKV_KUNDENERFASSUNG.md`. Kurzfassung:
   ohne Regel wird nichts verlangt.
 - **Pruefliste** `GkvAntragPruefung` sperrt Freigabe, manuelles "versendet"
   und E-Mail-Versand; der Versand haengt PDF + gepruefte Anhaenge an.
-- Tests: `GkvKundenerfassungTest`.
+- **DREI GETRENNTE BEREICHE (Folgeauftrag nach PR 456, Architekturregel)**:
+  Kundenerkennung (intern), Kundenverantwortung (nur Verwaltung:
+  `employee_customers`/`partner_id`) und Vorgangsberechtigung
+  (`GkvAntrag::sichtbarFuer`: Ersteller/Bearbeiter) bleiben unabhaengig.
+  Den eigenen Antrag verfolgen heisst NIE Akteneinsicht. Ohne Akteneinsicht:
+  Pruefliste/Anhaenge/Versandliste nur aus EIGENEN Uploads
+  (`GkvAntragPruefung::fuer($antrag, $userId)`), Verlauf nur Statuswechsel +
+  Rueckmeldungen (`gkv_antrag_verlauf.fuer_erfasser`, Route
+  `admin.gkv.rueckmeldung`, nur mit Akteneinsicht) + eigene Eintraege,
+  kein Kassen-Postfach (`antworten` -> 404), keine fremden Anhaenge
+  (`GkvDokumentService::anhang()` filtert), Pruefen von Unterlagen nur mit
+  Akteneinsicht, Wiederverwendung/Inhalts-Abgleich nur gegen Dateien, die
+  er an DIESEM Antrag angehaengt hatte. Partnerportal zeigt dieselbe Sicht.
+- **Anti-Enumeration**: Mindestdauer je Erfassung
+  (`GKV_ERFASSUNG_MINDESTDAUER_MS`, 700; in phpunit 0) fuer JEDEN Ausgang,
+  Dummy-Passwort-Hash im verdeckten Weg, `throttle:gkv-erfassung` je Konto,
+  Alarm `verdeckte_treffer` (`GKV_ALARM_VERDECKTE_TREFFER`).
+  `Cache::lock` je Geburtsdatum um Suche + Anlage (Datenbank-Cache =
+  prozessuebergreifend) - gleichzeitige Erfassung derselben Person ergibt
+  keinen zweiten Kunden (MySQL-Test mit zwei Prozessen).
+- **Dokumente**: ein am Dokument vermerktes, abgelaufenes `gueltig_bis` wird
+  weder ohne noch mit neuem Datum "geprueft" (urspruengliche Gueltigkeit).
+- **Migrationen**: GKV-Zeitstempel liegen in der Zukunft (bis
+  `2026_12_09_110000`) - neue Migrationen an GKV-Tabellen brauchen einen
+  SPAETEREN Zeitstempel, sonst bricht `migrate:fresh`.
+- Tests: `GkvKundenerfassungTest`, `GkvVorgangsberechtigungTest`
+  (Abnahmekriterien 1-16), `GkvParallelErfassungMysqlTest` (nur MySQL).
 
 ## Offene Themen / wartet auf den Betreiber
 

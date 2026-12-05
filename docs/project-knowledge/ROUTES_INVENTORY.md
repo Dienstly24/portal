@@ -1,6 +1,6 @@
 # Routen-Inventar (generiert)
 
-Generiert am 05.12.2026 aus `php artisan route:list --json` (640 Routen).
+Generiert am 05.12.2026 aus `php artisan route:list --json` (641 Routen).
 **Nicht von Hand pflegen** - neu erzeugen mit `scripts/wissensbasis-routen.php` (Aufruf siehe Dateikopf).
 Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintraegen gilt der ENGSTE (alle muessen passen).
 
@@ -201,12 +201,13 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `admin/firmensignaturen/{id}/standard` | admin.signatures.company.default | auth role:staff |
 | GET | `admin/gkv` | admin.gkv.uebersicht | auth role:staff can:gkv.view |
 | GET | `admin/gkv/antraege` | admin.gkv.index | auth role:staff can:gkv.view |
-| POST | `admin/gkv/antraege` | admin.gkv.store | auth role:staff can:gkv.view can:gkv.create_application |
+| POST | `admin/gkv/antraege` | admin.gkv.store | auth role:staff can:gkv.view can:gkv.create_application throttle:gkv-erfassung |
 | GET | `admin/gkv/antraege/neu` | admin.gkv.create | auth role:staff can:gkv.view can:gkv.create_application |
 | GET | `admin/gkv/antrag/{uuid}` | admin.gkv.show | auth role:staff can:gkv.view |
 | POST | `admin/gkv/antrag/{uuid}/antworten` | admin.gkv.antworten | auth role:staff can:gkv.view |
 | POST | `admin/gkv/antrag/{uuid}/daten` | admin.gkv.daten | auth role:staff can:gkv.view |
 | POST | `admin/gkv/antrag/{uuid}/pdf` | admin.gkv.pdf | auth role:staff can:gkv.view |
+| POST | `admin/gkv/antrag/{uuid}/rueckmeldung` | admin.gkv.rueckmeldung | auth role:staff can:gkv.view can:gkv.edit_application |
 | POST | `admin/gkv/antrag/{uuid}/senden` | admin.gkv.senden | auth role:staff can:gkv.view |
 | POST | `admin/gkv/antrag/{uuid}/status` | admin.gkv.status | auth role:staff can:gkv.view |
 | POST | `admin/gkv/antrag/{uuid}/unterlagen` | admin.gkv.unterlagen | auth role:staff can:gkv.view can:gkv.edit_application |
@@ -501,7 +502,7 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `admin/werbung/{campaignId}/budget` | admin.werbung.budget | auth role:staff role:admin,manager |
 | POST | `admin/werbung/{campaignId}/delete` | admin.werbung.delete | auth role:staff role:admin,manager |
 | POST | `admin/werbung/{campaignId}/status` | admin.werbung.status | auth role:staff role:admin,manager |
-| POST | `api/partner/gkv/antraege` | api.partner.gkv.antraege.store | auth role:partner App\Http\Middleware\GkvApiUeberwachung |
+| POST | `api/partner/gkv/antraege` | api.partner.gkv.antraege.store | auth role:partner App\Http\Middleware\GkvApiUeberwachung throttle:gkv-erfassung |
 | GET | `api/partner/gkv/antraege/{uuid}` | api.partner.gkv.antrag | auth role:partner App\Http\Middleware\GkvApiUeberwachung |
 | GET | `api/partner/gkv/dokumente/{uuid}/download` | api.partner.gkv.download | auth role:partner App\Http\Middleware\GkvApiUeberwachung |
 | GET | `api/partner/gkv/kassen` | api.partner.gkv.kassen | auth role:partner App\Http\Middleware\GkvApiUeberwachung |
@@ -544,10 +545,10 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | GET | `magic-login/{user}` | magic.login | signed throttle:10,1 |
 | GET | `partner` | partner.dashboard | auth role:partner |
 | GET | `partner/gkv` | partner.gkv | auth role:partner |
-| POST | `partner/gkv` | partner.gkv.store | auth role:partner |
+| POST | `partner/gkv` | partner.gkv.store | auth role:partner throttle:gkv-erfassung |
 | GET | `partner/gkv/antrag/{uuid}` | partner.gkv.show | auth role:partner |
 | POST | `partner/gkv/antrag/{uuid}/unterlagen` | partner.gkv.unterlagen | auth role:partner |
-| POST | `partner/gkv/erfassen` | partner.gkv.erfassen | auth role:partner |
+| POST | `partner/gkv/erfassen` | partner.gkv.erfassen | auth role:partner throttle:gkv-erfassung |
 | GET | `partner/kunden` | partner.customers | auth role:partner |
 | GET | `partner/kunden/{id}` | partner.customer | auth role:partner |
 | GET | `partner/profil` | partner.profile | auth role:partner |

@@ -19,6 +19,15 @@
     @endif
 </div>
 
+@if($rueckmeldungen->isNotEmpty())
+<div class="card">
+    <h3 style="margin-top:0;">Rückmeldungen von Dienstly24</h3>
+    @foreach($rueckmeldungen as $r)
+        <div style="padding:6px 0;border-bottom:1px solid var(--line);"><span class="muted">{{ $r->created_at?->lokal()->format('d.m.Y H:i') }}</span><div>{{ $r->notiz }}</div></div>
+    @endforeach
+</div>
+@endif
+
 <div class="card">
     <h3 style="margin-top:0;">Ihre Unterlagen</h3>
     <table>

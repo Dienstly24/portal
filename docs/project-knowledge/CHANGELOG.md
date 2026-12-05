@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 05.12.2026 - GKV Folgeauftrag nach PR 456: Vorgangsberechtigung, Anti-Enumeration, finale Absicherung
+
+- Task: Betreiber-Folgeauftrag "GKV - Sicherheitspruefung, Partnerzugriff und finale Absicherung". Architekturregel: Kundenerkennung, Kundenverantwortung und Vorgangsberechtigung bleiben DREI getrennte Bereiche - der freie Mitarbeiter verfolgt seinen Antrag ohne Akteneinsicht. Details `docs/GKV_KUNDENERFASSUNG.md`.
+- Files: Migration `2026_12_09_110000_gkv_rueckmeldung_an_erfasser`; S `Gkv\GkvKundenerfassungService` (Gleichlauf, Sperre, Alarm), `GkvDokumentService` (eigene Anhaenge, Pruefen nur mit Akteneinsicht, abgelaufene Gueltigkeit), `GkvAntragPruefung` (Sicht des Erfassers), `GkvAntragService` (`rueckmeldung`); C `Gkv\GkvAntragController` (show, antworten, rueckmeldung), `GkvPartnerController::show`; M `Gkv\GkvAntragVerlauf`, `SicherheitsAlarm` (Typ `verdeckte_treffer`); `AppServiceProvider` (Limiter `gkv-erfassung`); `config/dienstly24.php`, `.env.example`, `phpunit.xml`; Views `admin/gkv/show`, `partner/gkv_antrag`; `routes/web.php`.
+- Components: GKV-Modul (Antragsseite, Unterlagen, Erfassung), Partnerportal GKV, Sicherheitsalarme.
+- Database: `gkv_antrag_verlauf.fuer_erfasser` (boolean, Standard false). Nur additiv, keine Datenaenderung.
+- API: neue Route `admin.gkv.rueckmeldung`; `throttle:gkv-erfassung` auf `admin.gkv.store`, `partner.gkv.store`, `partner.gkv.erfassen`, `api.partner.gkv.antraege.store`. `admin.gkv.antworten` ohne Akteneinsicht 404.
+- Side effects: (1) Unterlagen PRUEFEN nur noch mit Akteneinsicht (vorher auch der Erfasser an eigenen Uploads) - zwei bestehende Tests darauf umgestellt (Begruendung im Test). (2) Erfasser ohne Akteneinsicht sehen keinen Kassen-Schriftverkehr, keine internen Verlaufsschritte und keine intern ergaenzten Unterlagen mehr (auch nicht als Anzahl). (3) Jede Erfassung dauert mindestens 700 ms. (4) Mehr als 6 Erfassungen/Minute bzw. 40/Stunde je Konto ergeben 429.
+- Tests: neu `GkvVorgangsberechtigungTest` (13, davon 8 scheitern ohne den Fix), `GkvParallelErfassungMysqlTest` (2 Prozesse, MySQL; Gegenprobe ohne Sperre scheitert); angepasst `GkvKundenerfassungTest` (Pruefen durch Innendienst). Gefunden und behoben: Uebernahme der erkannten Werte eines intern angehaengten Akten-Dokuments durch den Erfasser (Bestandsdaten-Leck), Dateinamen intern ergaenzter Unterlagen in der Versandliste, interne Notizen im Verlauf, Kassen-Postfach sichtbar, abgelaufenes Dokument per neuem Datum wieder "gueltig", Wiederverwendung eigener Uploads aus frueheren Vorgaengen verriet die Zuordnung.
+- Result: ACTIVE nach Merge.
+
 ## 05.12.2026 - GKV Phase 2: Kundenerfassung, Unterlagen, verdeckte Kundenerkennung (Abschnitte 28/29)
 
 - Task: Betreiber-Abschnitte 28 (Neuanlage + zentrale Dokumentenverwaltung) und 29 (verdeckte Kundenerkennung, kritisch). Details `docs/GKV_KUNDENERFASSUNG.md`.
@@ -17,7 +28,7 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 - API: neue Routen `admin.gkv.unterlagen*`, `admin.gkv.zuordnungen*`, `admin.gkv.kasse.unterlagen`, `gkv.anhang.datei` (signiert), `partner.gkv.erfassen|show|unterlagen`. Partner-API unveraendert.
 - Side effects: (1) Freigabe aus "in Pruefung", manuelles "versendet" und E-Mail-Versand verlangen eine vollstaendige Pruefliste - ohne Kassen-Regeln und bei Altantraegen ohne Erfassung aendert sich nichts. (2) Neu erfasste Kunden bekommen KEINEN Betreuer automatisch (Zustaendigkeit durch den Innendienst). (3) `admin.gkv.store` mit `customer_id` laeuft ueber denselben Dienst (gleiche Fehlermeldung fuer fremd/unbekannt). (4) Partnerliste zeigt bei neuen Antraegen den erfassten Namen.
 - Tests: neu `GkvKundenerfassungTest` (12 Faelle); dabei gefunden und behoben: ein wiederverwendeter, abgelaufener Nachweis liess sich als "geprueft" markieren. Alle GKV-Tests (91) gruen, volle Suite SQLite, pint, phpstan.
-- Result: ACTIVE nach Merge. Offen: Antwortzeit-Unterschied nicht vollstaendig beseitigt (dokumentiert).
+- Result: ACTIVE nach Merge. Offen: Antwortzeit-Unterschied nicht vollstaendig beseitigt (dokumentiert) - erledigt im Folgeauftrag (Eintrag oben).
 
 ## 05.12.2026 - GKV-Zentrale Phase 1 (Steuerzentrale)
 
