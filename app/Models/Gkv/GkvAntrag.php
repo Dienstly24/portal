@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use LogicException;
 
@@ -23,6 +24,9 @@ use LogicException;
  *
  * @property int $id
  * @property string $status
+ * @property array<string, mixed>|null $antrag_daten
+ * @property Carbon|null $beginn_datum
+ * @property string|null $mitgliedsnummer
  */
 class GkvAntrag extends Model
 {

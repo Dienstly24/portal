@@ -92,7 +92,7 @@ class SicherheitsMonitor
         } catch (QueryException) {
             return null; // bereits gemeldet (dedupe_key unique)
         }
-        $wer = $userId ? (User::find($userId)?->name ?? '#'.$userId) : 'unbekannt';
+        $wer = $userId ? (User::find($userId)->name ?? '#'.$userId) : 'unbekannt';
         $admins = User::where('role', 'admin')->where('is_active', true)->pluck('id');
         foreach ($admins as $adminId) {
             $this->glocke->push((int) $adminId, [

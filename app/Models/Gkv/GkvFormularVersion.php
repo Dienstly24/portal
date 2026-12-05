@@ -11,6 +11,7 @@ use LogicException;
  * Eine Fassung eines Kassenformulars. Einmal angelegt, aendern sich PDF und
  * Mapping NIE mehr - Antraege zeigen auf genau diese Fassung (pdf_vorlage_id).
  * Eine neue Fassung ist eine neue Zeile.
+ * @property array<string, mixed>|null $field_mapping
  */
 class GkvFormularVersion extends Model
 {

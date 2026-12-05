@@ -5,6 +5,9 @@ namespace App\Models\Gkv;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property array<string, mixed>|null $zeile_inhalt
+ */
 class GkvProvisionAbgleich extends Model
 {
     protected $table = 'gkv_provision_abgleich';

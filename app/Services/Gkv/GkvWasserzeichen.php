@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\Pdf\PdfDocument;
 use App\Services\Pdf\PdfStamp;
 use App\Services\Pdf\PdfStamper;
+use App\Support\LocalTime;
 
 /**
  * Jede heruntergeladene Datei traegt auf JEDER Seite, wer sie wann geholt
@@ -15,7 +16,7 @@ class GkvWasserzeichen
 {
     public static function text(User $user): string
     {
-        $jetzt = now()->lokal();
+        $jetzt = LocalTime::for(now()) ?? now();
 
         return 'Heruntergeladen von: '.$user->name.' am '.$jetzt->format('d.m.Y').' um '.$jetzt->format('H:i').' Uhr';
     }

@@ -105,7 +105,7 @@ class GkvProvisionMatcher
         return $this->kandidaten = GkvAntrag::with('customer.user')
             ->where('krankenkasse_id', $kasseId)->whereIn('status', self::KANDIDATEN_STATUS)->get()
             ->map(function (GkvAntrag $a) {
-                [$v, $n] = GkvFeldWerte::teileName((string) ($a->customer?->user?->name ?? ''));
+                [$v, $n] = GkvFeldWerte::teileName((string) ($a->customer->user->name ?? ''));
 
                 return ['antrag' => $a, 'vor' => self::norm($v), 'nach' => self::norm($n),
                     'geb' => self::datum($a->customer?->birth_date ? substr((string) $a->customer->birth_date, 0, 10) : null)];

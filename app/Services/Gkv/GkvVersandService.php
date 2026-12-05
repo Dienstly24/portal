@@ -38,7 +38,7 @@ class GkvVersandService
         if ($antrag->status !== 'genehmigt') {
             throw new GkvFehler('Versendet wird nur ein genehmigter Antrag.');
         }
-        if (($antrag->krankenkasse?->versandweg ?? 'email') !== 'email') {
+        if (($antrag->krankenkasse->versandweg ?? 'email') !== 'email') {
             throw new GkvFehler('Diese Kasse nimmt Antraege nicht per E-Mail an - Versand im Kassenportal, dann als "versendet" markieren.');
         }
         $an = $this->empfaenger($antrag);

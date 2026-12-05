@@ -131,7 +131,7 @@ class GkvPostfachService
             if ($empfaenger) {
                 Task::create([
                     'assigned_to' => $empfaenger,
-                    'created_by' => $user?->id ?? $this->system->resolveId(),
+                    'created_by' => $user->id ?? $this->system->resolveId(),
                     'customer_id' => $antrag->customer_id,
                     'email_message_id' => $m->id,
                     'title' => 'Kassen-Rueckmeldung '.$antrag->vorgangsnummer,

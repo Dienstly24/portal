@@ -7,6 +7,7 @@ use App\Models\CustomerFamily;
 use App\Models\Gkv\GkvAntrag;
 use App\Models\KundenZugriff;
 use App\Models\User;
+use App\Support\LocalTime;
 use App\Support\PersonenName;
 
 /**
@@ -108,7 +109,7 @@ class GkvFeldWerte
         $w['antrag.vermittler_id'] = $antrag->vermittler_id_used;
         $w['antrag.kasse'] = $antrag->krankenkasse?->name;
         $w['antrag.tarif'] = $antrag->tarif?->name;
-        $w['antrag.heute'] = now()->lokal()->format('Y-m-d');
+        $w['antrag.heute'] = (LocalTime::for(now()) ?? now())->format('Y-m-d');
         $w['antrag.mitgliedsnummer'] = $antrag->mitgliedsnummer;
         $daten = (array) ($antrag->antrag_daten ?? []);
         foreach (self::ANTRAG_DATEN as $key) {

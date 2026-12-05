@@ -18,6 +18,7 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 - Side effects: Kundenakte-Aufrufe, Fremdzugriffe und Exporte koennen jetzt Admin-Alarme ausloesen; Deaktivieren eines Personal-/Partnerkontos beendet dessen Sitzungen und haengt offene GKV-Antraege um.
 - Tests: 8 neue Testklassen (41 Faelle) in `tests/Feature/Gkv/`; volle Suite SQLite (nur die 6 bekannten qpdf-Faelle der Testumgebung rot), pint; phpstan hier nicht installierbar (KI-018).
 - Result: ACTIVE (Kassen inaktiv bis zur Pflege durch den Admin).
+- Nachtrag 05.12.2026 (CI): phpstan meldete 24 Typfehler im GKV-Code (fehlende `@property` fuer Array-Casts, `->lokal()` im PHP-Code statt `LocalTime::for()`, ueberfluessiges `?->` vor `??`) - behoben, lokal 0 Fehler (KI-018 Umgehung 2). `ImprovementRoundTest::test_website_inquiry_sends_detailed_support_mail` verglich mit dem UTC-Datum, die Mail zeigt deutsches Datum - schlug zwischen 23:00 und 00:00 UTC fehl (genau beim CI-Lauf); vergleicht jetzt mit `now()->lokal()`.
 
 ## 07.12.2026 - GKV-Modul Phase 1 + KI-001
 
