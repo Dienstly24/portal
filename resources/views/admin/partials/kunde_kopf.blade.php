@@ -66,6 +66,7 @@
                     @if(in_array(auth()->user()->role, ['admin','manager','support']) || auth()->user()->can_send_emails)
                     <a href="{{ route('admin.email.compose', ['customer_id' => $customer->id]) }}">✉️ E-Mail verfassen</a>
                     @endif
+                    <a href="{{ route('admin.gkv.create', ['kunde' => $customer->id]) }}">🏥 GKV-Antrag anlegen</a>
                     <a href="{{ route('admin.customer.merge', $customer->id) }}">🔀 Mit Duplikat zusammenführen</a>
                     <a href="#kk-portal">🌐 Portal-Zugang</a>
                 </div>

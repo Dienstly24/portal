@@ -94,6 +94,7 @@ tr:last-child td{border-bottom:none;}
     <div class="brand-sub">Partnerportal · Dienstly24</div>
     <a href="{{ route('partner.dashboard') }}" class="nav-item {{ request()->routeIs('partner.dashboard') ? 'active' : '' }}">Übersicht</a>
     <a href="{{ route('partner.customers') }}" class="nav-item {{ request()->routeIs('partner.customer*') ? 'active' : '' }}">Meine Kunden</a>
+    <a href="{{ route('partner.gkv') }}" class="nav-item {{ request()->routeIs('partner.gkv*') ? 'active' : '' }}">GKV-Anträge</a>
     <a href="{{ route('partner.commissions') }}" class="nav-item {{ request()->routeIs('partner.commissions') ? 'active' : '' }}">Provisionen</a>
     <a href="{{ route('partner.profile') }}" class="nav-item {{ request()->routeIs('partner.profile') ? 'active' : '' }}">Firmenprofil</a>
     <div class="sidebar-foot">

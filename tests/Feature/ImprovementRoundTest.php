@@ -220,7 +220,7 @@ class ImprovementRoundTest extends TestCase
                 && str_contains($html, $customer->customer_number)
                 && str_contains($html, 'bestand@kunde.de')
                 && str_contains($html, 'Stromtarif Frage')
-                && str_contains($html, now()->format('d.m.Y'));
+                && str_contains($html, now()->lokal()->format('d.m.Y'));
         });
 
         // Ticket wurde dem Bestandskunden zugeordnet

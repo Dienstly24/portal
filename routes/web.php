@@ -39,6 +39,14 @@ use App\Http\Controllers\EmailMarketingController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\ErkennungKorrekturController;
 use App\Http\Controllers\ErrorEventController;
+use App\Http\Controllers\Gkv\GkvAntragController;
+use App\Http\Controllers\Gkv\GkvDownloadController;
+use App\Http\Controllers\Gkv\GkvKassenController;
+use App\Http\Controllers\Gkv\GkvPartnerApiController;
+use App\Http\Controllers\Gkv\GkvPartnerController;
+use App\Http\Controllers\Gkv\GkvPostfachController;
+use App\Http\Controllers\Gkv\GkvProvisionController;
+use App\Http\Controllers\Gkv\GkvSicherheitController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ImportExportController;
 use App\Http\Controllers\InternalChatController;
@@ -79,6 +87,7 @@ use App\Http\Controllers\WebsiteAssistantController;
 use App\Http\Controllers\WebsiteContactController;
 use App\Http\Controllers\WebsiteController;
 use App\Http\Controllers\WebsiteInquiryController;
+use App\Http\Middleware\GkvApiUeberwachung;
 use App\Http\Middleware\HealthToken;
 use Illuminate\Support\Facades\Route;
 
@@ -1302,3 +1311,78 @@ Route::get('/api/website-assistent/verlauf', [WebsiteAssistantController::class,
 Route::post('/api/website-assistent', [WebsiteAssistantController::class, 'send'])
     ->middleware('throttle:10,1')
     ->name('api.assistant.send');
+
+/*
+|--------------------------------------------------------------------------
+| GKV-Modul (Phase 2, Betreiber-Entscheidungen 04.12.2026)
+|--------------------------------------------------------------------------
+| Sichtbarkeit der Antraege IMMER ueber GkvAntrag::sichtbarFuer (P2).
+*/
+Route::middleware(['auth', 'role:admin,manager,support,employee'])->prefix('admin/gkv')->name('admin.gkv.')->group(function () {
+    Route::get('/', [GkvAntragController::class, 'index'])->name('index');
+    Route::get('/neu', [GkvAntragController::class, 'create'])->name('create');
+    Route::post('/', [GkvAntragController::class, 'store'])->name('store');
+
+    Route::middleware('role:admin,manager')->group(function () {
+        Route::get('/postfach', [GkvPostfachController::class, 'index'])->name('postfach');
+        Route::post('/postfach/{mail}/zuordnen', [GkvPostfachController::class, 'zuordnen'])->name('postfach.zuordnen')->whereNumber('mail');
+    });
+
+    Route::middleware('can:provisionen-verwalten')->prefix('provisionen')->name('provisionen.')->group(function () {
+        Route::get('/', [GkvProvisionController::class, 'index'])->name('index');
+        Route::post('/', [GkvProvisionController::class, 'import'])->name('import');
+        Route::get('/{id}', [GkvProvisionController::class, 'show'])->name('show')->whereNumber('id');
+        Route::post('/zeile/{zeile}/bestaetigen', [GkvProvisionController::class, 'bestaetigen'])->name('bestaetigen')->whereNumber('zeile');
+        Route::post('/zeile/{zeile}/ablehnen', [GkvProvisionController::class, 'ablehnen'])->name('ablehnen')->whereNumber('zeile');
+    });
+
+    Route::middleware('role:admin')->group(function () {
+        Route::get('/sicherheit', [GkvSicherheitController::class, 'index'])->name('sicherheit');
+        Route::post('/sicherheit/{id}/erledigt', [GkvSicherheitController::class, 'erledigt'])->name('sicherheit.erledigt')->whereNumber('id');
+
+        Route::get('/kassen', [GkvKassenController::class, 'index'])->name('kassen');
+        Route::prefix('kassen/{id}')->whereNumber('id')->name('kasse.')->group(function () {
+            Route::get('/', [GkvKassenController::class, 'show'])->name('show');
+            Route::put('/', [GkvKassenController::class, 'update'])->name('update');
+            Route::post('/kontakte', [GkvKassenController::class, 'kontakt'])->name('kontakt');
+            Route::post('/kontakte/{kontakt}/umschalten', [GkvKassenController::class, 'kontaktUmschalten'])->name('kontakt.umschalten')->whereNumber('kontakt');
+            Route::post('/vermittlernummern', [GkvKassenController::class, 'vermittlernummer'])->name('nummer');
+            Route::post('/vermittlernummern/{nummer}/umschalten', [GkvKassenController::class, 'vermittlernummerUmschalten'])->name('nummer.umschalten')->whereNumber('nummer');
+            Route::post('/rechte', [GkvKassenController::class, 'rechte'])->name('rechte');
+            Route::post('/tarife', [GkvKassenController::class, 'tarif'])->name('tarif');
+            Route::post('/tarife/{tarif}/umschalten', [GkvKassenController::class, 'tarifUmschalten'])->name('tarif.umschalten')->whereNumber('tarif');
+            Route::post('/formulare', [GkvKassenController::class, 'formularVersion'])->name('formular');
+            Route::get('/fassungen/{version}/probelauf', [GkvKassenController::class, 'probelauf'])->name('probelauf')->whereNumber('version');
+            Route::post('/fassungen/{version}/test', [GkvKassenController::class, 'test'])->name('test')->whereNumber('version');
+            Route::post('/fassungen/{version}/aktivieren', [GkvKassenController::class, 'aktivieren'])->name('aktivieren')->whereNumber('version');
+        });
+    });
+
+    Route::prefix('antrag/{uuid}')->whereUuid('uuid')->group(function () {
+        Route::get('/', [GkvAntragController::class, 'show'])->name('show');
+        Route::post('/status', [GkvAntragController::class, 'status'])->name('status');
+        Route::post('/zuweisen', [GkvAntragController::class, 'zuweisen'])->name('zuweisen');
+        Route::post('/daten', [GkvAntragController::class, 'daten'])->name('daten');
+        Route::post('/pdf', [GkvAntragController::class, 'pdf'])->name('pdf');
+        Route::post('/senden', [GkvAntragController::class, 'senden'])->name('senden');
+        Route::post('/antworten', [GkvAntragController::class, 'antworten'])->name('antworten');
+    });
+});
+
+// Signierter Download (5 Minuten, an den Nutzer gebunden, mit Wasserzeichen)
+Route::get('/gkv/dokumente/{dokument}', [GkvDownloadController::class, 'datei'])
+    ->middleware(['auth', 'signed'])->whereUuid('dokument')->name('gkv.dokument.datei');
+
+// Partnerportal: Seite + JSON-Endpunkte (nur eigene Kunden, nur UUIDs)
+Route::middleware(['auth', 'role:partner'])->prefix('partner/gkv')->name('partner.gkv')->group(function () {
+    Route::get('/', [GkvPartnerController::class, 'index']);
+    Route::post('/', [GkvPartnerController::class, 'store'])->name('.store');
+});
+Route::middleware(['auth', 'role:partner', GkvApiUeberwachung::class])->prefix('api/partner/gkv')->name('api.partner.gkv.')->group(function () {
+    Route::get('/kassen', [GkvPartnerApiController::class, 'kassen'])->name('kassen');
+    Route::get('/kunden', [GkvPartnerApiController::class, 'kunden'])->name('kunden');
+    Route::get('/kunden/{uuid}', [GkvPartnerApiController::class, 'kunde'])->name('kunde');
+    Route::post('/antraege', [GkvPartnerApiController::class, 'antragAnlegen'])->name('antraege.store');
+    Route::get('/antraege/{uuid}', [GkvPartnerApiController::class, 'antrag'])->name('antrag');
+    Route::get('/dokumente/{uuid}/download', [GkvPartnerApiController::class, 'download'])->name('download');
+});

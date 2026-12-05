@@ -102,6 +102,7 @@ use App\Services\Commission\CommissionReadService;
 use App\Services\Commission\Sources\ContractCommissionSource;
 use App\Services\Commission\Sources\ProvisionSource;
 use App\Services\Commission\Sources\VermittlerSettlementSource;
+use App\Services\Gkv\SicherheitsMonitor;
 use App\Services\Messaging\Channels\ChannelManager;
 use App\Services\Messaging\Channels\InternalChatAdapter;
 use App\Services\Messaging\Channels\PortalAdapter;
@@ -580,6 +581,11 @@ class AppServiceProvider extends ServiceProvider
                 SessionPasswordHash::refresh(request());
             } catch (\Throwable $e) {
                 report($e);
+            }
+
+            // Neue IP? VOR dem Anlegen der neuen Arbeitssitzung pruefen.
+            if ($event->user instanceof User) {
+                app(SicherheitsMonitor::class)->nachLogin($event->user, request()->ip());
             }
 
             try {

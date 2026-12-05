@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Models\Customer;
 use App\Models\Document;
+use App\Models\KundenZugriff;
 use App\Models\Ticket;
 
 /**
@@ -53,6 +55,13 @@ trait ScopesCustomerAccess
     protected function authorizeCustomerAccess($customerId): void
     {
         if (! auth()->user()?->canAccessCustomer($customerId)) {
+            // Fremdzugriff protokollieren (Sicherheitsueberwachung, GKV-Modul P2)
+            try {
+                KundenZugriff::protokolliere(auth()->user(),
+                    Customer::whereKey((string) $customerId)->exists() ? (string) $customerId : null, 'fremdzugriff');
+            } catch (\Throwable $e) {
+                report($e);
+            }
             abort(403, 'Kein Zugriff auf diesen Kunden.');
         }
     }

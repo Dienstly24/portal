@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 /**
  * Krankenkasse der Universal-Engine: alles Kassenspezifische steht in
  * `config` (JSON) und in den Zeilen der Kasse - nie im Code.
+ * @property array<string, mixed>|null $config
  */
 class GkvKrankenkasse extends Model
 {

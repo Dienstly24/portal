@@ -3,6 +3,7 @@
 namespace Tests\Feature\Gkv;
 
 use App\Models\Customer;
+use App\Models\Gkv\GkvKasseRecht;
 use App\Models\Gkv\GkvKrankenkasse;
 use App\Models\Partner;
 use App\Models\User;
@@ -11,14 +12,40 @@ use Illuminate\Support\Str;
 
 trait GkvTestDaten
 {
+    /**
+     * Neue Kassen und neue Mitarbeiter bekommen in den Tests ALLE Kassenrechte
+     * gegenseitig - die Rechte selbst prueft GkvRechteTest mit staffOhneRechte().
+     */
     private function kasse(array $attr = []): GkvKrankenkasse
     {
-        return GkvKrankenkasse::create(array_merge(['name' => 'Test-Kasse '.Str::random(4), 'aktiv' => true], $attr));
+        $k = GkvKrankenkasse::create(array_merge(['name' => 'Test-Kasse '.Str::random(4), 'aktiv' => true], $attr));
+        foreach (User::whereIn('role', ['manager', 'support', 'employee'])->where('email', 'not like', 'ohne-rechte-%')->pluck('id') as $uid) {
+            $this->recht($uid, $k->id);
+        }
+
+        return $k;
     }
 
     private function staff(string $role = 'employee'): User
     {
-        return User::factory()->create(['role' => $role, 'can_see_all_customers' => false]);
+        $u = User::factory()->create(['role' => $role, 'can_see_all_customers' => false]);
+        foreach (GkvKrankenkasse::pluck('id') as $kid) {
+            $this->recht($u->id, $kid);
+        }
+
+        return $u;
+    }
+
+    private function staffOhneRechte(string $role = 'employee'): User
+    {
+        return User::factory()->create(['role' => $role, 'can_see_all_customers' => false, 'email' => 'ohne-rechte-'.Str::random(8).'@example.org']);
+    }
+
+    private function recht(int $userId, int $kasseId, bool $erstellen = true, bool $senden = true, bool $genehmigen = true): void
+    {
+        GkvKasseRecht::updateOrCreate(['user_id' => $userId, 'krankenkasse_id' => $kasseId], [
+            'darf_erstellen' => $erstellen, 'darf_senden' => $senden, 'darf_genehmigen' => $genehmigen,
+        ]);
     }
 
     private function partner(): Partner
