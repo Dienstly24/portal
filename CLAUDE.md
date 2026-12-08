@@ -1095,24 +1095,42 @@ Vollstaendig in `docs/SICHERHEIT_SEC_1_BIS_5.md`, Netzwerkteil in
   sondereinstufung, tatsaechliche Klasse in `sf_liability_real_class`), der
   GRUND wird nie geraten. Keine Bankdaten (Kunden-IBAN maskiert). Steht
   NACH dem NAFI-Antrag. Test: `ItzehoerKfzPoliceParserTest`.
-- **Fahrzeugschein-Foto + Zuordnung ueber das Fahrzeug**
-  (`FahrzeugscheinParser`, `DocumentIntakeService::findVehicleMatch`,
-  23.11.2026, KI-130): an einer Chromium-Nachbildung mit Tesseract gemessen
-  - die Werte kommen gut an, Spalten und Feldkennungen nicht (einmal fehlte
-  die FIN ganz). Gelesen wird nach der FORM: FIN = das EINZIGE 17-stellige
-  Wort ohne I/O/Q (zwei verschiedene -> keine), Kennzeichen = Zeile nach
-  "Amtliches Kennzeichen", Halter = Zeilen zwischen Kennzeichen und
-  Anschrift (erst Nachname, dann Vorname), Erstzulassung + HSN/TSN = Datum
-  mit 4-stelliger Nummer in derselben Zeile. Teil II wird nicht gelesen;
-  steht NACH allen Kfz-Antraegen/Policen. ZUORDNUNG (`AnalyzeDocumentJob`,
-  fuer JEDES Dokument mit Fahrzeugdaten): FIN bei genau EINEM Kunden =
-  automatisch (96); Kennzeichen allein = Vorschlag (85, Kennzeichen werden
-  neu vergeben), automatisch nur mit gleichem Familiennamen
-  (`FamilienName::gleich`); mehrere Kunden = nichts, und eine mehrdeutige
-  FIN sperrt auch den Kennzeichen-Weg. Ist der Fahrzeug-Treffer nur ein
-  Vorschlag, gewinnt ein staerkerer Namens-Treffer. Nach der Zuordnung
-  ergaenzt `linkMatchingContract` die LEEREN Fahrzeugfelder des Vertrags.
-  Test: `FahrzeugscheinZuordnungTest`.
+- **Fahrzeugschein-Foto + Zuordnung ueber die FIN** (`FahrzeugscheinParser`,
+  `FahrzeugscheinController`, 23.11.2026 KI-130, NEU GEFASST 08.12.2026
+  KI-149 - Betreiber-Vorgabe): aus dem Fahrzeugschein werden AUSSCHLIESSLICH
+  FIN, Erstzulassung, HSN (4 Ziffern), TSN (3 Zeichen), Kraftstoff, Getriebe
+  (falls vorhanden), Farbe, Hersteller und Modell gelesen
+  (`FahrzeugscheinParser::FELDER`). NIE gelesen oder gespeichert:
+  Kennzeichen, Datum der Zulassung auf den aktuellen Halter, Name/Anschrift
+  des Halters. `nurFahrzeugdaten()` beschneidet JEDES Ergebnis (Parser, KI,
+  Heuristik) in `AnalyzeDocumentJob` und bildet Zusammenfassung/Titel neu -
+  eine KI-Zusammenfassung koennte sonst Name oder Kennzeichen nennen. Gelesen
+  wird nach der FORM (an einer Chromium-Nachbildung mit Tesseract gemessen,
+  Spalten und Feldkennungen kommen nicht an): FIN = das EINZIGE 17-stellige
+  Wort ohne I/O/Q (zwei verschiedene -> keine), Erstzulassung + HSN/TSN =
+  Datum mit 4-stelliger Nummer in derselben Zeile, Hersteller = "FIAT (I)"
+  oder genau EINE bekannte Marke ("VOLKSWAGEN"), Modell = Wort dahinter,
+  Farbe = hinter "Farbe" oder genau EIN Farbwort (nie aus einer Zeile mit
+  PLZ). Teil II wird nicht gelesen; steht NACH allen Kfz-Antraegen/Policen.
+  ZUORDNUNG: gesucht wird NUR ueber die FIN (`findVehicleMatch`; Name und
+  Kennzeichen zaehlen beim Fahrzeugschein nicht), und zwar IMMER als
+  Vorschlag (`tier` confirm) - nie automatisch. Der Eingang
+  (`admin/partials/inbox_fahrzeugschein`) zeigt die neun Felder und fragt
+  bei FIN-Treffer "✅ Fahrzeugschein stimmt überein mit Kunde: [Name] — FIN:
+  [FIN] / Soll das Fahrzeug diesem Kunden zugeordnet werden?"; "Ja" ->
+  `fahrzeugschein-zuordnen` (nur wenn der Kunde ein Fahrzeug mit DERSELBEN
+  normalisierten FIN hat) uebernimmt alle Felder in jedes passende Fahrzeug -
+  nach Bestaetigung darf ein abweichender Wert ersetzt werden, jede Aenderung
+  in der Version History. Ohne Treffer: "Kein passender Kunde gefunden. Neues
+  Fahrzeug anlegen oder manuell zuordnen?" - "Neues Fahrzeug" ordnet das
+  Dokument dem gesuchten Kunden zu und oeffnet das Kfz-Vertragsformular
+  vorausgefuellt (`aus_dokument`, nur fuer ein Dokument DIESES Kunden); das
+  Dokument haengt danach am neuen Vertrag. Ein SPAETERES Dokument mit
+  derselben FIN (Police, Fahrzeugbrief) fuellt Kennzeichen und Zulassung auf
+  den Halter nur in LEERE Felder (`linkMatchingContract`); ein vorhandenes
+  Kennzeichen wird nie automatisch ueberschrieben. Eine mehrdeutige FIN
+  (zwei Kunden) ergibt keinen Treffer.
+  Tests: `FahrzeugscheinZuordnungTest`, `FahrzeugscheinBestaetigungTest`.
   **ECHTES HANDYFOTO** (KI-132, 23.11.2026): das Telefon speichert hochkant
   und vermerkt die Drehung nur im EXIF-Feld - Tesseract las seitlich (3
   Zeilen Text). `TesseractTextExtractor` richtet jedes Bild VOR der OCR auf
@@ -1120,12 +1138,11 @@ Vollstaendig in `docs/SICHERHEIT_SEC_1_BIS_5.md`, Netzwerkteil in
   liest im zweiten Lauf zusaetzlich eine Graustufen-Fassung (gruen
   gemusterter Grund; 42 -> 86 lesbare Woerter, Sieger = mehr Woerter, nie
   eine Mischung). Der Parser kommt ohne die kleinen Beschriftungen aus
-  ("Teil |", Ueberschrift-Anfang + FIN-Wort + Formularaufdruck; Kennzeichen
-  ohne Beschriftung nur, wenn genau EINES im Text; TSN darf numerisch sein).
-  Namen im Rauschen bleiben leer. Eine verlesene FIN wird NIE repariert
-  (Pruefziffer mehrdeutig), sondern mit dem Bestand verglichen
-  (`App\Support\FinVerlesen`: ein verwechselbares Zeichen) - Vorschlag,
-  automatisch nur mit Kennzeichen beim selben Kunden. Test:
+  ("Teil |", Ueberschrift-Anfang + FIN-Wort + Formularaufdruck; TSN darf
+  numerisch sein). Eine verlesene FIN wird NIE repariert (Pruefziffer
+  mehrdeutig), sondern mit dem Bestand verglichen (`App\Support\FinVerlesen`:
+  ein verwechselbares Zeichen) - beim Fahrzeugschein nur ein Hinweis
+  "aehnliche FIN", die Zuordnung bleibt manuell. Test:
   `tests/Unit/FotoAusrichtungTest.php`.
 - **Kfz-Angebot der Sparkassen DirektVersicherung**
   (`SparkasseDirektKfzParser`, 31.07.2026): Spaltenlayout (Beschriftung links,

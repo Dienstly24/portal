@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\ContractController as AdminContractController;
 use App\Http\Controllers\Admin\CustomerDocumentController as AdminCustomerDocumentController;
 use App\Http\Controllers\Admin\DuplicateController as AdminDuplicateController;
 use App\Http\Controllers\Admin\FacebookBewertungController;
+use App\Http\Controllers\Admin\FahrzeugscheinController;
 use App\Http\Controllers\Admin\HaushaltController;
 use App\Http\Controllers\Admin\InternalSignatureController;
 use App\Http\Controllers\Admin\KiTrainingController;
@@ -682,6 +683,11 @@ Route::middleware(['auth', 'role:admin,manager,support,employee'])->prefix('admi
         ->middleware('throttle:2400,1')->name('documents.analyse_status');
     Route::post('/documents/{id}/assign', [SmartDocumentUploadController::class, 'assign'])
         ->middleware('throttle:300,10')->name('documents.assign');
+    // Fahrzeugschein (KI-149): Zuordnung ueber die FIN erst nach Bestaetigung.
+    Route::post('/documents/{id}/fahrzeugschein-zuordnen', [FahrzeugscheinController::class, 'zuordnen'])
+        ->middleware('throttle:300,10')->name('documents.fahrzeugschein_zuordnen');
+    Route::post('/documents/{id}/fahrzeug-anlegen', [FahrzeugscheinController::class, 'fahrzeugAnlegen'])
+        ->middleware('throttle:300,10')->name('documents.fahrzeug_anlegen');
     Route::post('/documents/{id}/create-customer', [SmartDocumentUploadController::class, 'createCustomer'])
         ->middleware('throttle:300,10')->name('documents.create_customer');
     // Mehrere Personen auf EINER Aufnahme (z.B. die Gesundheitskarten einer

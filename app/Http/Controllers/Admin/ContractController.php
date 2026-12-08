@@ -17,8 +17,10 @@ use App\Models\User;
 use App\Models\VehicleClaim;
 use App\Models\VehicleSfReference;
 use App\Rules\Fahrgestellnummer;
+use App\Services\Ai\TemplateParsers\FahrzeugscheinParser;
 use App\Services\CommissionImport\CommissionAuditLogger;
 use App\Services\ContractSwitchService;
+use App\Services\DocumentIntake\DocumentIntakeService;
 use App\Services\Energy\MeterReadingService;
 use App\Services\Kfz\SfReferenceService;
 use App\Services\Kfz\SfReferenceValidator;
@@ -528,7 +530,28 @@ class ContractController extends Controller
         if (($grund = $customer->eigenstaendigkeitsSperre()) !== null) {
             return redirect()->route('admin.customer', $customerId)->with('error', $grund);
         }
-        return view('admin.contract_create', compact('customer'));
+        // Fahrzeugschein aus dem Eingang (KI-149): Formular mit den
+        // Fahrzeugfeldern des Scheins vorbelegen - nur fuer ein Dokument
+        // DIESES Kunden; Kennzeichen/Halter liefert der Schein nie.
+        $ausDokument = $this->fahrzeugscheinDesKunden(request('aus_dokument'), (string) $customerId);
+        if ($ausDokument !== null && ! session()->hasOldInput()) {
+            $kfz = array_intersect_key(app(DocumentIntakeService::class)->kfzAusDokument($ausDokument),
+                array_flip(FahrzeugscheinParser::FELDER));
+            session()->now('_old_input', ['type' => 'kfz', 'vehicle' => $kfz]);
+        }
+
+        return view('admin.contract_create', compact('customer', 'ausDokument'));
+    }
+
+    /** Fahrzeugschein-Dokument, das diesem Kunden gehoert - sonst null. */
+    private function fahrzeugscheinDesKunden(mixed $id, string $customerId): ?Document
+    {
+        if (! is_string($id) || ! Str::isUuid($id)) {
+            return null;
+        }
+        $doc = Document::find($id);
+
+        return $doc && $doc->ai_type === 'fahrzeugschein' && (string) $doc->customer_id === $customerId ? $doc : null;
     }
 
     public function contractStore(Request $request, $customerId) {
@@ -593,6 +616,11 @@ class ContractController extends Controller
 
         $this->syncContractDetails($contract, $request);
         $switchNote .= $this->syncOriginLinks($contract, $request);
+        // Aus dem Eingang angelegt: der Fahrzeugschein haengt am neuen Vertrag.
+        $schein = $this->fahrzeugscheinDesKunden($request->input('aus_dokument'), (string) $customerId);
+        if ($schein !== null && ! $schein->contract_id) {
+            $schein->update(['contract_id' => $contract->id]);
+        }
         // Bei der Neuanlage erfasste Vermittler-Kennungen gehen sofort in die
         // Historie - und eine bereits importierte, bisher unzugeordnete
         // Abrechnungszeile findet damit ihren Vertrag.

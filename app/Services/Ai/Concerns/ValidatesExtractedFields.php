@@ -343,6 +343,9 @@ trait ValidatesExtractedFields
             // Kraftstoff nur aus der bekannten Werteliste (Benzin, Diesel ...);
             // die Antraege schreiben ihn ausgeschrieben ("Diesel").
             'fuel_type' => $this->cleanFuelType($in['fuel_type'] ?? null),
+            // Getriebe nur aus der Werteliste; Farbe (Feld R) als Text.
+            'transmission' => $this->cleanTransmission($in['transmission'] ?? null),
+            'color' => $this->cleanColor($in['color'] ?? null),
             // Schadenfreiheitsklasse (Haftpflicht/Vollkasko) - nur wenn sie einer
             // gueltigen SF-Klasse entspricht (M, S, 0, 1/2, SF 1-50).
             'sf_liability_class' => $this->cleanSfClass($in['sf_liability_class'] ?? null),
@@ -541,6 +544,35 @@ trait ValidatesExtractedFields
             str_contains($v, 'wasserstoff') => 'wasserstoff',
             default => null,
         };
+    }
+
+    private function cleanTransmission(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+        $v = mb_strtolower(trim($value));
+        if (isset(ContractVehicleDetail::TRANSMISSIONS[$v])) {
+            return $v;
+        }
+
+        return match (true) {
+            str_contains($v, 'automat') => 'automatik',
+            str_contains($v, 'schalt'), str_contains($v, 'manuell'), str_contains($v, 'hand') => 'schaltgetriebe',
+            default => null,
+        };
+    }
+
+    /** Farbe als Text ("WEISS" -> "Weiss"), nur Buchstaben/Leerzeichen/Bindestrich. */
+    private function cleanColor(mixed $value): ?string
+    {
+        $v = $this->cleanString($value, 40);
+        if ($v === null || ! preg_match('/^[\p{L}][\p{L} \-\/]{1,39}$/u', $v)) {
+            return null;
+        }
+        $v = str_replace(['ß', 'ẞ'], 'ss', $v);
+
+        return mb_convert_case(mb_strtolower($v), MB_CASE_TITLE);
     }
 
     private function cleanSfClass(mixed $value): ?string

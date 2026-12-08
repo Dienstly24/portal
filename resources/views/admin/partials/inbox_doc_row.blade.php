@@ -68,7 +68,11 @@
                 @if($doc->ai_summary)<div style="font-size:13px;margin-top:8px;">{{ $doc->ai_summary }}</div>@endif
                 @if($doc->ai_error)<div style="font-size:12.5px;color:#B3261E;margin-top:6px;">{{ $doc->ai_error }}</div>@endif
 
-                @if($match && ($match['out_of_portfolio'] ?? false))
+                @if($doc->ai_type === 'fahrzeugschein' && $doc->ai_status === 'done' && !$doc->customer_id)
+                {{-- Fahrzeugschein (KI-149): nur Fahrzeugdaten, Zuordnung ueber
+                     die FIN erst nach Bestaetigung. --}}
+                @include('admin.partials.inbox_fahrzeugschein', ['doc' => $doc, 'extracted' => $extracted, 'match' => $match])
+                @elseif($match && ($match['out_of_portfolio'] ?? false))
                 {{-- Name/Kundennummer bewusst nicht angezeigt (ausserhalb des Portfolios). --}}
                 <div style="margin-top:10px;border:1px solid var(--line);background:#F7F5EF;border-radius:10px;padding:10px 12px;font-size:13px;color:var(--ink-soft);">
                     👤 Möglicher Kunde erkannt (Übereinstimmung {{ $match['score'] }}%) – liegt außerhalb Ihres Portfolios. Bitte an Admin/Manager übergeben.

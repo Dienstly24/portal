@@ -2,47 +2,68 @@
 
 namespace App\Services\Ai\TemplateParsers;
 
+use App\Models\ContractVehicleDetail;
 use App\Services\Ai\Concerns\ValidatesExtractedFields;
 use App\Services\Ai\Contracts\DocumentTemplateParser;
 
 /**
  * Gratis-Parser fuer das FOTO eines Fahrzeugscheins (Zulassungsbescheinigung
- * Teil I), Betreiber-Wunsch 23.11.2026 (KI-130): "wenn ich den Fahrzeugschein
- * schicke, soll er Kunde und Vertrag ueber Kennzeichen oder FIN finden und
- * die Daten ins System bringen".
+ * Teil I).
+ *
+ * BETREIBER-VORGABE 08.12.2026 (KI-149) - ersetzt den Stand von KI-130:
+ * gelesen werden AUSSCHLIESSLICH die Fahrzeugdaten
+ *   FIN, Erstzulassung, HSN, TSN, Kraftstoff, Getriebe (falls vorhanden),
+ *   Farbe, Hersteller, Modell (self::FELDER).
+ * NICHT gelesen und NICHT gespeichert werden Kennzeichen, Datum der Zulassung
+ * auf den aktuellen Halter (Feld I) und Name/Anschrift des Halters. Der
+ * Kunde wird ueber die FIN gesucht; zugeordnet wird erst nach Bestaetigung
+ * im Dokumenten-Eingang (`FahrzeugscheinController`). Fuer Ergebnisse aus
+ * der KI gilt dieselbe Grenze: `nurFahrzeugdaten()` laeuft in
+ * `AnalyzeDocumentJob` fuer JEDE Quelle.
  *
  * Mit Chromium + Tesseract an einer Nachbildung gemessen (PNG und
  * JPEG-komprimiert): die OCR liest die Werte gut, aber die drei Spalten des
  * Scheins kommen in WECHSELNDER Reihenfolge an, die Feldkennungen ("E",
  * "2.1", "C.1.2") fast nie sauber, und einmal fehlte die FIN ganz. Gelesen
- * wird deshalb nach der FORM der Werte, nicht nach Spalten oder Kennungen
- * (dieselbe Lehre wie bei eAT-Rueckseite und Energieportal):
+ * wird deshalb nach der FORM der Werte, nicht nach Spalten oder Kennungen:
  * - FIN: das EINZIGE 17-stellige Zeichen-Wort ohne I/O/Q mit Buchstaben UND
  *   Ziffern. Zwei verschiedene -> keine FIN (nie raten).
- * - Kennzeichen: die Zeile nach "Amtliches Kennzeichen".
- * - Name: die Zeilen zwischen Kennzeichen und Anschrift - erst Nachname
- *   (C.1.1), dann Vorname(n) (C.1.2). Eine Firma (Rechtsform) wird
- *   Firmenname.
  * - Erstzulassung + HSN/TSN: das Datum, auf das in DERSELBEN Zeile die
  *   4-stellige Herstellernummer folgt (Feld B, 2.1, 2.2).
- * - Leistung "88 /3600" (P.2/P.4), nur wenn genau ein solcher Wert.
- *
- * Bewusst NICHT: Gewichte, Reifen, Nummer der Bescheinigung, Datum der
- * Typgenehmigung (Feld 6) - sie haben in der Kundenakte kein Feld. Teil II
- * (Fahrzeugbrief) ist ein anderes Dokument und wird hier nicht gelesen.
+ * - Hersteller: Feld 2 "FIAT (I)" (Kurzname + Laenderkennung), sonst genau
+ *   EINE bekannte Marke; Modell = Handelsbezeichnung dahinter (Feld D.3).
+ * - Farbe (Feld R): hinter "Farbe", sonst genau EIN Farbwort in Versalien.
+ * - Getriebe: nur, wenn "Automatik"/"Schaltgetriebe" im Schein steht.
  */
 class FahrzeugscheinParser implements DocumentTemplateParser
 {
     use ValidatesExtractedFields;
 
-    /** Woerter der Formularbeschriftung - nie ein Name. */
-    private const BESCHRIFTUNG = '/\b(Name|Vorname|Firmenname|Anschrift|Kennzeichen|Amtliches|Datum|Fahrzeugschein|Zulassungsbescheinigung|Gemeinschaft|Bundesrepublik|Deutschland|Inhaber|Eigent|Teil|Registration|Certificate)\b/iu';
+    /**
+     * Die EINZIGEN Felder, die aus einem Fahrzeugschein uebernommen werden.
+     *
+     * @var list<string>
+     */
+    public const FELDER = ['vin', 'first_registration', 'hsn', 'tsn', 'fuel_type', 'transmission', 'color', 'manufacturer', 'model'];
+
+    /** Anzeigenamen in der Reihenfolge der Vorgabe. */
+    public const BESCHRIFTUNGEN = [
+        'vin' => 'FIN', 'first_registration' => 'Erstzulassung', 'hsn' => 'HSN', 'tsn' => 'TSN',
+        'fuel_type' => 'Kraftstoff', 'transmission' => 'Getriebe', 'color' => 'Farbe',
+        'manufacturer' => 'Hersteller', 'model' => 'Modell',
+    ];
+
+    /** Farbworte von Feld R (Versalien, wie gedruckt). */
+    private const FARBEN = ['WEISS', 'WEIß', 'SCHWARZ', 'GRAU', 'SILBER', 'ROT', 'BLAU', 'GRUEN', 'GRÜN', 'GELB',
+        'BRAUN', 'ORANGE', 'BEIGE', 'VIOLETT', 'LILA', 'GOLD', 'BRONZE', 'ANTHRAZIT'];
+
+    /** Marken fuer Feld D.1, wenn Feld 2 ("FIAT (I)") nicht lesbar ist. */
+    private const MARKEN = ['VOLKSWAGEN', 'MERCEDES-BENZ', 'AUDI', 'OPEL', 'FORD', 'SKODA', 'SEAT', 'CUPRA',
+        'RENAULT', 'PEUGEOT', 'CITROEN', 'FIAT', 'TOYOTA', 'HYUNDAI', 'KIA', 'NISSAN', 'MAZDA', 'DACIA',
+        'VOLVO', 'PORSCHE', 'MINI', 'SMART', 'TESLA', 'HONDA', 'SUZUKI', 'MITSUBISHI', 'JEEP', 'BMW'];
 
     /** @var list<string> */
     private array $lines = [];
-
-    /** Foto ohne lesbare Beschriftungen (KI-132) - nur dann gilt das Kennzeichen ohne Beschriftung. */
-    private bool $ohneBeschriftungen = false;
 
     public function parse(string $text): ?array
     {
@@ -69,51 +90,87 @@ class FahrzeugscheinParser implements DocumentTemplateParser
         if (! ($teil1 && $vokabular) && ! $foto) {
             return null;
         }
-        $this->ohneBeschriftungen = $foto;
 
         $zeilen = array_map(fn ($l) => trim((string) $l), preg_split('/\R/u', $text) ?: []);
         $this->lines = array_values(array_filter($zeilen, fn ($l) => $l !== ''));
 
         $vehicle = $this->parseVehicle($text);
-        if (! isset($vehicle['vin']) && ! isset($vehicle['license_plate'])) {
-            return null; // ohne Fahrzeug-Identitaet ist das Ergebnis wertlos
+        if (! isset($vehicle['vin']) && ! isset($vehicle['hsn']) && ! isset($vehicle['manufacturer'])) {
+            return null; // ohne Fahrzeugdaten ist das Ergebnis wertlos
         }
-        $person = $this->parsePerson();
 
-        $name = trim(($person['first_name'] ?? '').' '.($person['last_name'] ?? $person['company_name'] ?? ''));
-        $summary = 'Fahrzeugschein (Zulassungsbescheinigung Teil I)'
-            .($name !== '' ? ' - Halter '.$name : '')
-            .(isset($vehicle['license_plate']) ? ' - '.$vehicle['license_plate'] : '')
-            .(isset($vehicle['vin']) ? ' - FIN '.$vehicle['vin'] : ' - FIN nicht lesbar')
-            .(isset($vehicle['manufacturer']) ? ' - '.trim($vehicle['manufacturer'].' '.($vehicle['model'] ?? '')) : '')
-            .(isset($vehicle['first_registration']) ? ' - Erstzulassung '.date('d.m.Y', (int) strtotime($vehicle['first_registration'])) : '')
-            .(isset($vehicle['acquisition_date']) ? ' - zugelassen auf Halter am '.date('d.m.Y', (int) strtotime($vehicle['acquisition_date'])) : '')
-            .' - Felder gratis per OCR gelesen (ohne KI), bitte pruefen.';
-
-        return [
+        return self::nurFahrzeugdaten([
             'type' => 'fahrzeugschein',
             'confidence' => isset($vehicle['vin']) ? 70 : 55,
-            'summary' => $summary,
-            'title' => 'Fahrzeugschein'.(isset($vehicle['license_plate']) ? ' '.$vehicle['license_plate'] : ''),
-            'data' => [
-                'person' => $person,
-                'versicherung' => [],
-                'kfz' => $vehicle,
-                'gesundheit' => [],
-                'bank' => [],
-                'personen' => [],
-                'energie' => [],
-            ],
+            'data' => ['kfz' => $vehicle],
+        ], 'Felder gratis per OCR gelesen (ohne KI), bitte pruefen.');
+    }
+
+    /**
+     * Grenze fuer JEDE Quelle (Parser, KI, Heuristik): aus einem
+     * Fahrzeugschein bleiben nur die Fahrzeugfelder von self::FELDER.
+     * Kennzeichen, Zulassung auf den Halter und Halterdaten werden
+     * verworfen; Zusammenfassung und Titel werden NEU gebildet (eine
+     * KI-Zusammenfassung koennte Name oder Kennzeichen nennen).
+     *
+     * @param  array<string, mixed>  $result
+     * @return array<string, mixed>
+     */
+    public static function nurFahrzeugdaten(array $result, string $hinweis = 'Bitte pruefen.'): array
+    {
+        $kfz = is_array($result['data']['kfz'] ?? null) ? $result['data']['kfz'] : [];
+        $kfz = array_intersect_key($kfz, array_flip(self::FELDER));
+        // HSN = 4 Ziffern (Feld 2.1), TSN = die ersten 3 Zeichen von 2.2.
+        if (isset($kfz['hsn']) && ! preg_match('/^\d{4}$/', (string) $kfz['hsn'])) {
+            unset($kfz['hsn']);
+        }
+        if (isset($kfz['tsn'])) {
+            $tsn = strtoupper(substr((string) $kfz['tsn'], 0, 3));
+            if (preg_match('/^[A-Z0-9]{3}$/', $tsn)) {
+                $kfz['tsn'] = $tsn;
+            } else {
+                unset($kfz['tsn']);
+            }
+        }
+
+        $teile = [];
+        foreach (self::BESCHRIFTUNGEN as $feld => $label) {
+            if (! isset($kfz[$feld]) || $kfz[$feld] === '') {
+                continue;
+            }
+            $wert = (string) $kfz[$feld];
+            if ($feld === 'fuel_type') {
+                $wert = ContractVehicleDetail::FUEL_TYPES[$wert] ?? $wert;
+            } elseif ($feld === 'transmission') {
+                $wert = ContractVehicleDetail::TRANSMISSIONS[$wert] ?? $wert;
+            } elseif ($feld === 'first_registration' && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $wert, $m)) {
+                $wert = $m[3].'.'.$m[2].'.'.$m[1];
+            }
+            $teile[] = $label.' '.$wert;
+        }
+
+        $result['data'] = [
+            'person' => [], 'versicherung' => [], 'kfz' => $kfz, 'gesundheit' => [],
+            'bank' => [], 'personen' => [], 'energie' => [],
         ];
+        $result['summary'] = 'Fahrzeugschein (Zulassungsbescheinigung Teil I)'
+            .($teile !== [] ? ' - '.implode(' - ', $teile) : '')
+            .(isset($kfz['vin']) ? '' : ' - FIN nicht lesbar')
+            .' - '.$hinweis;
+        $result['title'] = 'Fahrzeugschein'.(isset($kfz['manufacturer'])
+            ? ' '.trim($kfz['manufacturer'].' '.($kfz['model'] ?? '')) : '');
+
+        return $result;
     }
 
     /** @return array<string,mixed> */
     private function parseVehicle(string $text): array
     {
         $raw = [];
+        $upper = mb_strtoupper($text);
 
         $vins = [];
-        if (preg_match_all('/(?<![A-Z0-9])([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])/u', mb_strtoupper($text), $mm)) {
+        if (preg_match_all('/(?<![A-Z0-9])([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])/u', $upper, $mm)) {
             foreach ($mm[1] as $kandidat) {
                 if (preg_match('/\d/', $kandidat) && preg_match_all('/[A-Z]/', $kandidat) >= 2) {
                     $vins[$kandidat] = true;
@@ -122,12 +179,6 @@ class FahrzeugscheinParser implements DocumentTemplateParser
         }
         if (count($vins) === 1) {
             $raw['vin'] = array_key_first($vins);
-        }
-
-        if (($i = $this->plateLine()) !== null) {
-            $raw['license_plate'] = $this->plateFrom($this->lines[$i]);
-        } elseif ($this->ohneBeschriftungen && ($ohne = $this->plateOhneBeschriftung()) !== null) {
-            $raw['license_plate'] = $ohne[1];
         }
 
         // Feld B (Erstzulassung) + 2.1 (HSN) + 2.2 (TSN) stehen in einer Zeile.
@@ -148,21 +199,26 @@ class FahrzeugscheinParser implements DocumentTemplateParser
             }
         }
 
-        // Feld I: Datum der Zulassung auf den Halter.
-        if (preg_match('/\bDatum\b\W{0,4}(\d{2})\.(\d{2})\.(\d{4})\b/u', $text, $m)) {
-            $datum = $m[3].'-'.$m[2].'-'.$m[1];
-            $heute = date('Y-m-d');
-            if ($datum <= $heute) {
-                $raw['acquisition_date'] = $datum;
-            }
-        }
-
-        // Feld 2: "FIAT (I)" - Herstellerkurzname mit Laenderkennung.
+        // Feld 2: "FIAT (I)" - Herstellerkurzname mit Laenderkennung; sonst
+        // genau EINE bekannte Marke (Feld D.1 "VOLKSWAGEN").
+        $marke = null;
         if (preg_match('/\b(\p{Lu}[\p{Lu}\-]{1,20}(?:\s\p{Lu}[\p{Lu}\-]{1,20})?)\s*\((?:[A-Z]{1,3})\)/u', $text, $m)) {
-            $raw['manufacturer'] = $m[1];
-            // Feld D.3: "FIAT Ducato" - Handelsbezeichnung hinter der Marke.
-            if (preg_match('/\b'.preg_quote($m[1], '/').'\h+(\p{L}[\p{L}0-9\-]{1,20}(?:\h[\p{L}0-9\-]{1,15})?)/u', $text, $d)
-                && ! str_starts_with($d[1], '(')) {
+            $marke = $m[1];
+        } else {
+            $treffer = [];
+            foreach (self::MARKEN as $name) {
+                if (preg_match('/(?<![\p{L}\-])'.preg_quote($name, '/').'(?![\p{L}\-])/u', $text)) {
+                    $treffer[] = $name;
+                }
+            }
+            $marke = count($treffer) === 1 ? $treffer[0] : null;
+        }
+        if ($marke !== null) {
+            $raw['manufacturer'] = $marke;
+            // Feld D.3: "FIAT Ducato" / "VOLKSWAGEN GOLF" - Handelsbezeichnung
+            // hinter der Marke; nie eine Rechtsform oder Laenderkennung.
+            if (preg_match('/\b'.preg_quote($marke, '/').'\h+(\p{L}[\p{L}0-9\-]{1,20}(?:\h[\p{L}0-9\-]{1,15})?)/u', $text, $d)
+                && ! preg_match('/^(AG|GMBH|SE|KG|S\.?P\.?A)\b/iu', $d[1])) {
                 $raw['model'] = trim($d[1]);
             }
         }
@@ -171,110 +227,35 @@ class FahrzeugscheinParser implements DocumentTemplateParser
             $raw['fuel_type'] = $m[1];
         }
 
-        // P.2/P.4 "88 /3600": kW + Nenndrehzahl - nur ein eindeutiger Wert.
-        if (preg_match_all('#(?<![\d/])(\d{2,3})\s?/\s?([1-9]\d{3})(?![\d/])#u', $text, $mm) && count(array_unique($mm[1])) === 1) {
-            $raw['power_kw'] = (int) $mm[1][0];
+        if (preg_match('/\b(Automatik\w*|Schaltgetriebe|Handschaltung)\b/iu', $text, $m)) {
+            $raw['transmission'] = $m[1];
         }
 
-        if (preg_match('/\bPKW\b/u', $text)) {
-            $raw['vehicle_type'] = 'pkw';
-        } elseif (preg_match('/WOHNMOBIL/u', mb_strtoupper($text))) {
-            $raw['vehicle_type'] = 'wohnmobil';
-        }
+        $raw['color'] = $this->farbe($upper);
 
         return $this->validatedVehicle($raw);
     }
 
-    /** Index der Zeile mit dem Kennzeichen (nach "Amtliches Kennzeichen"). */
-    private function plateLine(): ?int
+    /** Feld R: hinter "Farbe", sonst genau EIN Farbwort in Versalien. */
+    private function farbe(string $upper): ?string
     {
-        foreach ($this->lines as $i => $line) {
-            if (! preg_match('/Amt\p{L}{0,4}ches\s+Kennzeichen/u', $line)) {
+        $muster = implode('|', array_map(fn ($f) => preg_quote($f, '/'), self::FARBEN));
+        if (preg_match('/FARBE[^\p{L}\n]{0,12}('.$muster.')(?!\p{L})/u', $upper, $m)) {
+            return $m[1];
+        }
+        $gefunden = [];
+        foreach ($this->lines as $line) {
+            // Zeilen mit PLZ gehoeren zur Halter-Anschrift, nie zum Fahrzeug.
+            if (preg_match('/\b\d{5}\b/', $line)) {
                 continue;
             }
-            for ($j = $i + 1; $j <= $i + 3 && $j < count($this->lines); $j++) {
-                if ($this->plateFrom($this->lines[$j]) !== null) {
-                    return $j;
+            if (preg_match_all('/(?<![\p{L}\-])('.$muster.')(?![\p{L}\-])/u', $line, $mm)) {
+                foreach ($mm[1] as $f) {
+                    $gefunden[str_replace(['WEIß', 'GRÜN'], ['WEISS', 'GRUEN'], $f)] = true;
                 }
             }
         }
 
-        return null;
-    }
-
-    /**
-     * Kennzeichen OHNE lesbare Beschriftung (KI-132): am Handyfoto steht
-     * "f : KI X77 PERSONENKRAFTWAGEN" - die kleine Zeile "Amtliches
-     * Kennzeichen" fehlt. Genommen wird ein kennzeichenfoermiges Wort nur,
-     * wenn es im GANZEN Text genau EIN solches gibt; die Nummer der
-     * Bescheinigung ("SE-K-0-173/26-...") faellt durch den Bindestrich danach
-     * heraus. Zwei verschiedene -> keins (nie raten).
-     *
-     * @return array{0:int,1:string}|null Zeilenindex + Kennzeichen
-     */
-    private function plateOhneBeschriftung(): ?array
-    {
-        $gefunden = [];
-        foreach ($this->lines as $i => $line) {
-            if (preg_match_all('/(?<![\p{L}\d\-.\/])([A-ZÄÖÜ]{1,3})[ \-]([A-Z]{1,2})[ \-]?(\d{1,4})([EH]?)(?![\p{L}\d\-.\/])/u', $line, $mm, PREG_SET_ORDER)) {
-                foreach ($mm as $m) {
-                    $gefunden[$m[1].' '.$m[2].' '.$m[3].$m[4]] ??= $i;
-                }
-            }
-        }
-
-        return count($gefunden) === 1 ? [(int) reset($gefunden), (string) array_key_first($gefunden)] : null;
-    }
-
-    /** "KI AB123 2 LKW ..." -> "KI AB 123"; nur ein Kennzeichen am Zeilenanfang. */
-    private function plateFrom(string $line): ?string
-    {
-        if (! preg_match('/^([A-ZÄÖÜ]{1,3})[\s\-]+([A-Z]{1,2})[\s\-]?(\d{1,4})([EH]?)(?![\d.\/])/u', $line, $m)) {
-            return null;
-        }
-
-        return $m[1].' '.$m[2].' '.$m[3].$m[4];
-    }
-
-    /** @return array<string,mixed> */
-    private function parsePerson(): array
-    {
-        $street = null;
-        foreach ($this->lines as $i => $line) {
-            $next = $this->lines[$i + 1] ?? '';
-            if (preg_match('/^(\p{L}[\p{L}ß.\- ]{2,40}?)\s+(\d{1,4}(?:\s?[a-zA-Z](?!\p{L}))?)(?![\d.,\/])/u', $line, $s)
-                && preg_match('/^(\d{5})\s+(\p{Lu}[\p{L}\-]+(?:\s\p{Lu}[\p{L}\-]+)?)/u', $next, $z)
-                && ! preg_match(self::BESCHRIFTUNG, $s[1])) {
-                $street = ['index' => $i, 'street' => trim($s[1]).' '.trim($s[2]), 'zip' => $z[1], 'city' => $z[2]];
-                break;
-            }
-        }
-
-        $start = $this->plateLine() ?? ($this->ohneBeschriftungen ? $this->plateOhneBeschriftung()[0] ?? null : null);
-        $end = $street['index'] ?? count($this->lines);
-        $from = $start !== null ? $start + 1 : max(0, $end - 6);
-        $namen = [];
-        for ($i = $from; $i < $end; $i++) {
-            if (preg_match('/^(\p{Lu}[\p{L}\-\']+(?:\s+\p{Lu}[\p{L}\-\']+){0,3})(?=\s+[^\p{L}\s]|\s{2,}|$)/u', $this->lines[$i], $m)
-                && ! preg_match(self::BESCHRIFTUNG, $m[1])
-                && mb_strlen($m[1]) >= 3) {
-                $namen[] = $m[1];
-            }
-        }
-
-        $raw = [];
-        if ($namen !== [] && preg_match('/\b(GmbH|AG|KG|UG|e\.K\.|OHG|GbR|mbH)\b/u', $namen[0])) {
-            $raw['company_name'] = $namen[0];
-        } elseif (count($namen) >= 2) {
-            $raw['last_name'] = $namen[0];
-            $raw['first_name'] = $namen[1];
-        }
-        if ($street !== null) {
-            $raw['street'] = $street['street'];
-            $raw['zip'] = $street['zip'];
-            $raw['city'] = $street['city'];
-        }
-
-        return $this->validatedPerson($raw);
+        return count($gefunden) === 1 ? (string) array_key_first($gefunden) : null;
     }
 }
