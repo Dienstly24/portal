@@ -13,6 +13,7 @@ use App\Models\Customer;
 use App\Models\CustomerFamily;
 use App\Models\Document;
 use App\Models\User;
+use App\Services\Ai\TemplateParsers\FahrzeugscheinParser;
 use App\Services\ContractHistoryService;
 use App\Services\ContractSwitchService;
 use App\Services\Energy\MeterReadingService;
@@ -1949,6 +1950,12 @@ class DocumentIntakeService
             }
         }
 
+        // Spaeteres Dokument mit DERSELBEN FIN (Police, Fahrzeugbrief ...):
+        // Kennzeichen und Zulassung auf den Halter in die LEEREN Felder des
+        // Fahrzeugs (KI-149). Ein vorhandenes Kennzeichen wird nie
+        // ueberschrieben - das bleibt eine Mitarbeiter-Aktion.
+        $finFahrzeug = $this->halterdatenUeberFinErgaenzen($document, $customer);
+
         if ($document->contract_id) {
             return null;
         }
@@ -1987,9 +1994,132 @@ class DocumentIntakeService
             if ($istZulassung || $istBestaetigung || $istZaehlerfoto) {
                 $this->updateContractFromExtraction($contract, $document, $customer, null, $data);
             }
+        } elseif ($finFahrzeug !== null && ! $document->impliesNewContract()) {
+            // Kein Vertrag ueber die Identitaet (z.B. ohne Versicherer) - die
+            // FIN belegt das Fahrzeug trotzdem eindeutig.
+            $contract = $finFahrzeug->contract;
+            $document->contract_id = $contract?->id;
+            $document->save();
         }
 
         return $contract;
+    }
+
+    /**
+     * Die Fahrzeuge eines Kunden mit genau dieser FIN (normalisiert), aktive
+     * Vertraege zuerst.
+     *
+     * @return Collection<int, ContractVehicleDetail>
+     */
+    public function fahrzeugeMitFin(Customer $customer, ?string $vin): Collection
+    {
+        $fin = ContractVehicleDetail::normalizeVin($vin);
+        if ($fin === null) {
+            return collect();
+        }
+
+        return ContractVehicleDetail::with('contract')
+            ->whereHas('contract', fn ($q) => $q->where('customer_id', $customer->id))
+            ->whereNotNull('vin')
+            ->get()
+            ->filter(fn (ContractVehicleDetail $v) => ContractVehicleDetail::normalizeVin($v->vin) === $fin)
+            ->sortBy(fn (ContractVehicleDetail $v) => $v->contract?->status === 'active' ? 0 : 1)
+            ->values();
+    }
+
+    /**
+     * Fahrzeugschein nach BESTAETIGUNG des Mitarbeiters uebernehmen (KI-149):
+     * alle Fahrzeugfelder des Scheins (FahrzeugscheinParser::FELDER) in JEDES
+     * Fahrzeug des Kunden mit derselben FIN. Weil ein Mensch bestaetigt hat,
+     * darf ein abweichender Wert ersetzt werden - jede Aenderung steht in der
+     * Version History. Kennzeichen und Halterdaten fasst dieser Weg NIE an
+     * (der Schein liefert sie gar nicht).
+     *
+     * @return array{fahrzeuge: int, felder: list<string>, contract_id: ?string}
+     */
+    public function fahrzeugscheinUebernehmen(Document $document, Customer $customer, ?int $byUserId): array
+    {
+        $kfz = $this->kfzAusDokument($document);
+        $proposed = array_intersect_key($kfz, array_flip(FahrzeugscheinParser::FELDER));
+        unset($proposed['vin']); // gleich per Definition
+
+        $fahrzeuge = $this->fahrzeugeMitFin($customer, $kfz['vin'] ?? null);
+        $recorder = app(ContractRevisionRecorder::class);
+        $batch = $recorder->newBatchId();
+        $felder = [];
+        foreach ($fahrzeuge as $fahrzeug) {
+            if (! $fahrzeug->contract) {
+                continue;
+            }
+            $ctx = ['source' => 'document', 'source_document_id' => (string) $document->id,
+                'changed_by' => $byUserId, 'batch_id' => $batch];
+            $felder = array_merge($felder, $recorder->apply($fahrzeug->contract, $fahrzeug, $proposed, $this->vehicleRevisionSpec(), $ctx));
+        }
+
+        $erster = $fahrzeuge->first()?->contract;
+        if ($erster !== null && ! $document->contract_id) {
+            $document->contract_id = $erster->id;
+            $document->save();
+        }
+
+        return [
+            'fahrzeuge' => $fahrzeuge->count(),
+            'felder' => array_values(array_unique($felder)),
+            'contract_id' => $document->contract_id ? (string) $document->contract_id : null,
+        ];
+    }
+
+    /**
+     * Fahrzeugdaten eines analysierten Dokuments (leer, wenn keine).
+     *
+     * @return array<string, mixed>
+     */
+    public function kfzAusDokument(Document $document): array
+    {
+        $data = $document->getAttribute('ai_extracted');
+
+        return is_array($data) && is_array($data['kfz'] ?? null) ? $data['kfz'] : [];
+    }
+
+    /**
+     * Kennzeichen + Zulassung auf den Halter aus einem SPAETEREN Dokument
+     * mit derselben FIN - nur in LEERE Felder (KI-149). Der Fahrzeugschein
+     * selbst liefert beides nie.
+     */
+    private function halterdatenUeberFinErgaenzen(Document $document, Customer $customer): ?ContractVehicleDetail
+    {
+        try {
+            $kfz = $this->kfzAusDokument($document);
+            if ($document->ai_type === 'fahrzeugschein' || blank($kfz['vin'] ?? null)) {
+                return null;
+            }
+            $fahrzeuge = $this->fahrzeugeMitFin($customer, $kfz['vin']);
+            if ($fahrzeuge->isEmpty()) {
+                return null;
+            }
+            $recorder = app(ContractRevisionRecorder::class);
+            $batch = $recorder->newBatchId();
+            foreach ($fahrzeuge as $fahrzeug) {
+                $proposed = [];
+                foreach (['license_plate', 'acquisition_date'] as $feld) {
+                    if (blank($fahrzeug->{$feld}) && filled($kfz[$feld] ?? null)) {
+                        $proposed[$feld] = $kfz[$feld];
+                    }
+                }
+                if ($proposed !== [] && $fahrzeug->contract) {
+                    $recorder->apply($fahrzeug->contract, $fahrzeug, $proposed, $this->vehicleRevisionSpec(), [
+                        'source' => 'document', 'source_document_id' => (string) $document->id,
+                        'changed_by' => null, 'batch_id' => $batch,
+                    ]);
+                }
+            }
+
+            return $fahrzeuge->count() === 1 ? $fahrzeuge->first() : null;
+        } catch (\Throwable $e) {
+            report($e); // darf die Zuordnung nie blockieren
+
+            return null;
+        }
     }
 
     /**
@@ -2578,6 +2708,8 @@ class DocumentIntakeService
                 'acquisition_date' => $kfz['acquisition_date'] ?? null,
                 'power_kw' => $kfz['power_kw'] ?? null,
                 'fuel_type' => $kfz['fuel_type'] ?? null,
+                'transmission' => $kfz['transmission'] ?? null,
+                'color' => $kfz['color'] ?? null,
                 'initial_mileage' => $kfz['initial_mileage'] ?? null,
                 'has_teilkasko' => $kfz['has_teilkasko'] ?? null,
                 'teilkasko_deductible' => $kfz['teilkasko_deductible'] ?? null,
@@ -2601,7 +2733,7 @@ class DocumentIntakeService
             // Feste Fahrzeug-Identitaets-/Stammfelder nur ERGAENZEN, wenn leer -
             // eine abweichende Schreibweise (z.B. "S-AB 1234" vs "S-AB1234")
             // ist keine echte Aenderung und darf den Bestand nicht ueberschreiben.
-            foreach (['license_plate', 'vin', 'hsn', 'tsn', 'manufacturer', 'model', 'first_registration', 'acquisition_date', 'power_kw', 'fuel_type', 'initial_mileage'] as $static) {
+            foreach (['license_plate', 'vin', 'hsn', 'tsn', 'manufacturer', 'model', 'first_registration', 'acquisition_date', 'power_kw', 'fuel_type', 'transmission', 'color', 'initial_mileage'] as $static) {
                 if (filled($veh->{$static})) {
                     unset($vehProposed[$static]);
                 }
@@ -2767,6 +2899,8 @@ class DocumentIntakeService
             'acquisition_date' => ['label' => 'Zulassung auf Halter', 'format' => [$this, 'fmtDate']],
             'power_kw' => ['label' => 'Leistung (kW)'],
             'fuel_type' => ['label' => 'Kraftstoff'],
+            'transmission' => ['label' => 'Getriebe'],
+            'color' => ['label' => 'Farbe'],
             'initial_mileage' => ['label' => 'Kilometerstand bei Beginn', 'format' => [$this, 'fmtKm']],
             'has_teilkasko' => ['label' => 'Teilkasko'],
             'teilkasko_deductible' => ['label' => 'SB Teilkasko', 'format' => [$this, 'fmtDeductible']],

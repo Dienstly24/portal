@@ -6,6 +6,7 @@ use App\Models\AiDecision;
 use App\Models\Customer;
 use App\Models\Document;
 use App\Services\Ai\DocumentAnalyzer;
+use App\Services\Ai\TemplateParsers\FahrzeugscheinParser;
 use App\Services\DocumentIntake\DocumentIntakeService;
 use App\Services\Matching\KundenImTextFinder;
 use Illuminate\Bus\Queueable;
@@ -103,9 +104,34 @@ class AnalyzeDocumentJob implements ShouldQueue
         // gehen. Deshalb: Kern-Ergebnis in einem geschuetzten Block speichern,
         // die Zuordnung/Protokollierung danach nur "best effort".
         $match = null;
+        // Fahrzeugschein (KI-149): fuer JEDE Quelle (Parser, KI, Heuristik)
+        // bleiben nur die Fahrzeugfelder - nie Kennzeichen, Zulassung auf
+        // den Halter oder Halterdaten.
+        $fahrzeugschein = $result['type'] === 'fahrzeugschein';
+        if ($fahrzeugschein) {
+            $result = FahrzeugscheinParser::nurFahrzeugdaten($result);
+        } elseif (is_string($result['data']['kfz']['vin_hinweis'] ?? null)) {
+            // FIN aus dem Dokument korrigiert (O/I -> 0/1) oder mit Q
+            // verworfen: nie still, der Hinweis steht in der Zusammenfassung.
+            $result['summary'] = trim(($result['summary'] ?? '').' - '.$result['data']['kfz']['vin_hinweis'], ' -');
+        }
+        if (is_array($result['data']['kfz'] ?? null)) {
+            unset($result['data']['kfz']['vin_hinweis']);
+        }
         try {
             $extracted = $result['data'];
-            if (! $document->customer_id) {
+            if (! $document->customer_id && $fahrzeugschein) {
+                // Gesucht wird NUR ueber die FIN - und es wird NIE
+                // automatisch zugeordnet: der Mitarbeiter bestaetigt im
+                // Eingang ("Soll das Fahrzeug diesem Kunden zugeordnet
+                // werden?", FahrzeugscheinController).
+                $match = $intake->findVehicleMatch($extracted);
+                if ($match !== null) {
+                    $match['tier'] = 'confirm';
+                    $match['fin'] = $extracted['kfz']['vin'] ?? null;
+                }
+                $extracted['match'] = $match;
+            } elseif (! $document->customer_id) {
                 // Zaehlerfoto: die Zaehlernummer ist das einzige und zugleich
                 // haerteste Identitaetsmerkmal auf einem Zaehler - sie fuehrt
                 // direkt zum Energievertrag und damit zum Kunden. Erst wenn

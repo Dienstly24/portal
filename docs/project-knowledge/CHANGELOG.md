@@ -8,6 +8,28 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 08.12.2026 - FIN aus Dokumenten: O/I als 0/1 korrigieren, Q zur Pruefung
+
+- Task: Betreiber-Hinweis 08.12.2026 (KI-150): "OCR liest Null manchmal als O - automatisch korrigieren; Q zur manuellen Pruefung".
+- Files: `App\Support\FinNormierung` (neu); Concern `ValidatesExtractedFields` (`validatedVehicle`); Parser `FahrzeugscheinParser` (Kandidaten mit O/I/Q, Foto-Erkennung); Job `AnalyzeDocumentJob` (Hinweis in die Zusammenfassung); Tests `tests/Unit/FinNormierungTest.php` (neu), `FahrzeugscheinZuordnungTest`; Doku.
+- Components: Dokumentanalyse (alle Quellen), Dokumenten-Eingang.
+- Database: keine.
+- API: keine. `ai_extracted.kfz` speichert keinen Hinweis (nur die Zusammenfassung traegt ihn).
+- Side effects: Dokumente, deren FIN bisher wegen O/I verworfen wurde, liefern jetzt eine FIN - und damit einen FIN-VORSCHLAG im Eingang (nie automatische Zuordnung beim Fahrzeugschein). Das Vertragsformular bleibt streng (KI-108).
+- Tests: volle Suite SQLite + MySQL 8, phpstan, pint.
+- Result: ACTIVE.
+
+## 08.12.2026 - Fahrzeugschein: nur Fahrzeugdaten, Kunde ueber die FIN, Zuordnung nach Bestaetigung
+
+- Task: Betreiber-Auftrag 08.12.2026 (KI-149).
+- Files: Parser `FahrzeugscheinParser`; Concern `ValidatesExtractedFields` (`color`, `transmission`); Job `AnalyzeDocumentJob`; S `DocumentIntakeService` (`fahrzeugeMitFin`, `fahrzeugscheinUebernehmen`, `kfzAusDokument`, Kennzeichen-Nachtrag ueber die FIN, Farbe/Getriebe in der Version History); `ClaudeDocumentAiProvider` (Prompt); C `Admin\FahrzeugscheinController` (neu), `Admin\ContractController`; V `admin/partials/inbox_fahrzeugschein` (neu), `inbox_doc_row`, `admin/contract_create`; `routes/web.php`; Tests `FahrzeugscheinZuordnungTest` (neu gefasst), `FahrzeugscheinBestaetigungTest` (neu); Doku.
+- Components: Dokumenten-Eingang, Dokumentanalyse (Parser + KI), Vertragsanlage Kfz.
+- Database: keine Migration.
+- API: neue Routen `admin.documents.fahrzeugschein_zuordnen`, `admin.documents.fahrzeug_anlegen`; `admin.contract.create` akzeptiert `aus_dokument`; `ai_extracted.match` eines Fahrzeugscheins traegt `fin`, Stufe immer `confirm`.
+- Side effects: ein Fahrzeugschein wird nie mehr automatisch zugeordnet und nie mehr ueber Kennzeichen/Name gefunden; Kennzeichen und Halterdaten eines Fahrzeugscheins erscheinen nicht mehr in Zusammenfassung oder Titel. Wird ein Schein direkt in einer Kundenakte hochgeladen, ergaenzt er wie bisher nur LEERE Fahrzeugfelder.
+- Tests: volle Suite SQLite + MySQL 8 lokal (4093), phpstan/pint; Chromium Desktop + iPhone 13 (Eingang mit Treffer/ohne Treffer, "Ja, zuordnen", Kundensuche, vorbefuelltes Vertragsformular).
+- Result: ACTIVE.
+
 ## 05.12.2026 - GKV: selektive, automatisierte Krankenkassen-Verwaltung (Stammdaten + drei Antraege)
 
 - Task: Betreiber-Spezifikation "Selektive und automatisierte Krankenkassen-Verwaltung" (ersetzt die Punkte 6/7 vom selben Tag). Details `docs/GKV_KASSEN_AUTOMATISIERUNG.md`.

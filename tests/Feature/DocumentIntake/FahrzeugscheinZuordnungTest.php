@@ -22,9 +22,9 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * Betreiber-Wunsch 23.11.2026 (KI-130): "wenn ich den Fahrzeugschein schicke,
- * soll er Kunde und Vertrag ueber Kennzeichen oder FIN finden und die Daten
- * ins System bringen". Die Fixtures sind Tesseract-Ausgaben einer
+ * Betreiber-Wunsch 23.11.2026 (KI-130), neu gefasst 08.12.2026 (KI-149):
+ * aus dem Fahrzeugschein NUR die Fahrzeugdaten, Suche nur ueber die FIN,
+ * Zuordnung erst nach Bestaetigung (FahrzeugscheinBestaetigungTest). Die Fixtures sind Tesseract-Ausgaben einer
  * Chromium-Nachbildung des Scheins mit ERFUNDENEN Daten - einmal als PNG
  * (dort fehlt die FIN), einmal JPEG-komprimiert (Spalten vermischt).
  */
@@ -89,6 +89,15 @@ class FahrzeugscheinZuordnungTest extends TestCase
         return $doc->fresh();
     }
 
+    /** Die EINZIGEN Felder, die ein Fahrzeugschein liefern darf (KI-149). */
+    private function assertNurFahrzeugfelder(array $r): void
+    {
+        $this->assertSame([], array_diff(array_keys($r['data']['kfz']), FahrzeugscheinParser::FELDER));
+        $this->assertSame([], $r['data']['person'], 'Halterdaten werden nie gelesen.');
+        $this->assertSame([], $r['data']['personen']);
+    }
+
+    /** [ohne Fix rot] KI-149: nur Fahrzeugdaten - kein Kennzeichen, keine Halterdaten. */
     public function test_parser_liest_den_komprimierten_schein(): void
     {
         $r = (new FahrzeugscheinParser)->parse($this->ocr('jpeg'));
@@ -97,38 +106,117 @@ class FahrzeugscheinZuordnungTest extends TestCase
         $this->assertSame('fahrzeugschein', $r['type']);
         $k = $r['data']['kfz'];
         $this->assertSame(self::VIN, $k['vin']);
-        $this->assertSame('KI AB 123', $k['license_plate']);
         $this->assertSame('4136', $k['hsn']);
         $this->assertSame('ADM', $k['tsn']);
         $this->assertSame('2007-06-14', $k['first_registration']);
         $this->assertSame('FIAT', $k['manufacturer']);
         $this->assertSame('Ducato', $k['model']);
-        $this->assertSame(88, $k['power_kw']);
         $this->assertSame('diesel', $k['fuel_type']);
 
-        $p = $r['data']['person'];
-        $this->assertSame('Haddad', $p['last_name']);
-        $this->assertSame('Karim Samir Nabil', $p['first_name']);
-        $this->assertSame('Musterweg', $p['street']);
-        $this->assertSame('12', $p['house_number']);
-        $this->assertSame('24103', $p['zip']);
-        $this->assertSame('Kiel', $p['city']);
+        $this->assertNurFahrzeugfelder($r);
+        $this->assertArrayNotHasKey('license_plate', $k);
+        $this->assertArrayNotHasKey('acquisition_date', $k);
+        foreach (['KI AB 123', 'Haddad', 'Musterweg', '24103'] as $verboten) {
+            $this->assertStringNotContainsString($verboten, $r['summary'].$r['title']);
+        }
     }
 
     /** Fehlt die FIN in der OCR, bleibt sie leer - geraten wird sie nicht. */
-    public function test_ohne_lesbare_fin_bleibt_das_kennzeichen(): void
+    public function test_ohne_lesbare_fin_bleiben_die_fahrzeugdaten(): void
     {
         $r = (new FahrzeugscheinParser)->parse($this->ocr('png'));
 
         $this->assertNotNull($r);
         $this->assertArrayNotHasKey('vin', $r['data']['kfz']);
-        $this->assertSame('KI AB 123', $r['data']['kfz']['license_plate']);
-        $this->assertSame('2026-08-11', $r['data']['kfz']['acquisition_date']);
+        $this->assertSame('4136', $r['data']['kfz']['hsn']);
+        $this->assertNurFahrzeugfelder($r);
         $this->assertStringContainsString('FIN nicht lesbar', $r['summary']);
     }
 
-    /** [ohne Fix rot] FIN gefunden -> Kunde UND Vertrag, leere Fahrzeugfelder ergaenzt. */
-    public function test_fin_ordnet_kunde_und_vertrag_automatisch_zu(): void
+    /** Feld D.1 ohne Laenderkennung, Farbe (R) und Getriebe. */
+    public function test_marke_farbe_und_getriebe(): void
+    {
+        $text = "Zulassungsbescheinigung Teil I\nAmtliches Kennzeichen\nB XY 999\n"
+            ."Name oder Firmenname Muster\nVorname Erika\nAnschrift Beispielstr. 1 10115 Berlin\n"
+            ."VOLKSWAGEN GOLF\nWVWZZZ1KZAW123456\n12.03.2015 0603 BJM123\n"
+            ."Benzin Automatik\nFarbe GRAU\n";
+
+        $r = (new FahrzeugscheinParser)->parse($text);
+
+        $k = $r['data']['kfz'];
+        $this->assertSame('VOLKSWAGEN', $k['manufacturer']);
+        $this->assertSame('GOLF', $k['model']);
+        $this->assertSame('WVWZZZ1KZAW123456', $k['vin']);
+        $this->assertSame('0603', $k['hsn']);
+        $this->assertSame('BJM', $k['tsn']);
+        $this->assertSame('2015-03-12', $k['first_registration']);
+        $this->assertSame('benzin', $k['fuel_type']);
+        $this->assertSame('automatik', $k['transmission']);
+        $this->assertSame('Grau', $k['color']);
+        $this->assertNurFahrzeugfelder($r);
+        $this->assertStringNotContainsString('XY 999', $r['summary']);
+    }
+
+    /** [ohne Fix rot] KI-149: OCR liest 0 als "O" -> FIN korrigiert, Hinweis in der Zusammenfassung. */
+    public function test_fin_mit_o_wird_korrigiert_und_vorgeschlagen(): void
+    {
+        $kunde = $this->kunde('Erika Muster');
+        $this->kfzVertrag($kunde, ['vin' => 'WVWZZZ1KZAW023456']);
+        $text = "Zulassungsbescheinigung Teil I\nAmtliches Kennzeichen\nVOLKSWAGEN GOLF\n"
+            ."WVWZZZIKZAWO23456\n12.03.2015 0603 BJM123\n";
+
+        $doc = $this->analysiere($text);
+
+        $this->assertSame('fahrzeugschein', $doc->ai_type);
+        $this->assertSame('WVWZZZ1KZAW023456', $doc->ai_extracted['kfz']['vin']);
+        $this->assertArrayNotHasKey('vin_hinweis', $doc->ai_extracted['kfz']);
+        $this->assertStringContainsString('FIN korrigiert (O als 0, I als 1 gelesen) – bitte prüfen', $doc->ai_summary);
+        $this->assertSame((string) $kunde->id, $doc->ai_extracted['match']['customer_id']);
+        $this->assertSame('confirm', $doc->ai_extracted['match']['tier'], 'Korrigierte FIN bleibt ein Vorschlag.');
+        $this->assertNull($doc->customer_id);
+    }
+
+    /** [ohne Fix rot] Q: keine FIN, Hinweis zur manuellen Pruefung. */
+    public function test_fin_mit_q_wird_nicht_uebernommen(): void
+    {
+        $r = (new FahrzeugscheinParser)->parse("Zulassungsbescheinigung Teil I\nAmtliches Kennzeichen\n"
+            ."VOLKSWAGEN GOLF\nWVWZZZ1KZAWQ23456\n12.03.2015 0603 BJM123\n");
+
+        $this->assertArrayNotHasKey('vin', $r['data']['kfz']);
+        $this->assertStringContainsString('FIN enthält Q – bitte manuell prüfen', $r['summary']);
+    }
+
+    /** Saubere und verlesene Fassung derselben FIN zaehlen einmal - ohne Korrektur-Hinweis. */
+    public function test_saubere_fassung_schlaegt_verlesene(): void
+    {
+        $r = (new FahrzeugscheinParser)->parse("Zulassungsbescheinigung Teil I\nAmtliches Kennzeichen\n"
+            ."VOLKSWAGEN GOLF\nWVWZZZ1KZAWO23456\nWVWZZZ1KZAW023456\n12.03.2015 0603 BJM123\n");
+
+        $this->assertSame('WVWZZZ1KZAW023456', $r['data']['kfz']['vin']);
+        $this->assertStringNotContainsString('korrigiert', $r['summary']);
+    }
+
+    /** Auch ein KI-Ergebnis wird auf die Fahrzeugfelder beschnitten. */
+    public function test_ki_ergebnis_wird_beschnitten(): void
+    {
+        $r = FahrzeugscheinParser::nurFahrzeugdaten([
+            'type' => 'fahrzeugschein', 'confidence' => 90,
+            'summary' => 'Halter Max Mustermann, Kennzeichen KI-AB 1',
+            'data' => [
+                'person' => ['last_name' => 'Mustermann', 'street' => 'Weg'],
+                'kfz' => ['vin' => self::VIN, 'license_plate' => 'KI-AB 1', 'acquisition_date' => '2026-01-01',
+                    'power_kw' => 88, 'hsn' => '413600', 'tsn' => 'ADM00123', 'color' => 'Weiss'],
+            ],
+        ]);
+
+        $this->assertNurFahrzeugfelder($r);
+        $this->assertSame(['vin' => self::VIN, 'tsn' => 'ADM', 'color' => 'Weiss'], $r['data']['kfz'], 'HSN nur 4-stellig.');
+        $this->assertStringNotContainsString('Mustermann', $r['summary']);
+        $this->assertStringNotContainsString('KI-AB', $r['summary']);
+    }
+
+    /** [ohne Fix rot] FIN gefunden -> nur VORSCHLAG, nie automatische Zuordnung. */
+    public function test_fin_wird_nur_vorgeschlagen(): void
     {
         $kunde = $this->kunde('Rami Haddad');
         $this->kunde('Andere Person');
@@ -138,38 +226,24 @@ class FahrzeugscheinZuordnungTest extends TestCase
 
         $this->assertSame('fahrzeugschein', $doc->ai_type);
         $this->assertSame('fin', $doc->ai_extracted['match']['via']);
-        $this->assertSame((string) $kunde->id, (string) $doc->customer_id, 'Vorher: kein Kunde gefunden.');
-        $this->assertSame((string) $vertrag->id, (string) $doc->contract_id);
-
-        $veh = $vertrag->fresh()->vehicleDetail;
-        $this->assertSame('4136', $veh->hsn);
-        $this->assertSame('ADM', $veh->tsn);
-        $this->assertSame('FIAT', $veh->manufacturer);
-        $this->assertSame('KI-AB 123', $veh->license_plate, 'Bestand wird nie ueberschrieben.');
+        $this->assertSame('confirm', $doc->ai_extracted['match']['tier']);
+        $this->assertSame(self::VIN, $doc->ai_extracted['match']['fin']);
+        $this->assertSame((string) $kunde->id, $doc->ai_extracted['match']['customer_id']);
+        $this->assertNull($doc->customer_id, 'Erst nach Bestaetigung.');
+        $this->assertNull($vertrag->fresh()->vehicleDetail->hsn, 'Nichts wird ohne Bestaetigung gespeichert.');
+        $this->assertSame([], $doc->ai_extracted['person']);
+        $this->assertArrayNotHasKey('kunden_im_text', $doc->ai_extracted);
     }
 
-    /** Kennzeichen + gleicher Familienname -> automatisch. */
-    public function test_kennzeichen_mit_passendem_namen_ordnet_zu(): void
+    /** Kennzeichen/Name fuehren beim Fahrzeugschein zu keinem Kunden mehr. */
+    public function test_ohne_fin_kein_treffer_ueber_kennzeichen(): void
     {
         $kunde = $this->kunde('Karim Haddad');
         $this->kfzVertrag($kunde, ['license_plate' => 'KI-AB 123']);
 
         $doc = $this->analysiere($this->ocr('png'));
 
-        $this->assertSame('kennzeichen', $doc->ai_extracted['match']['via']);
-        $this->assertSame((string) $kunde->id, (string) $doc->customer_id);
-    }
-
-    /** Kennzeichen allein (anderer Name) ist nur ein Vorschlag - Kennzeichen werden neu vergeben. */
-    public function test_kennzeichen_ohne_passenden_namen_ist_nur_vorschlag(): void
-    {
-        $kunde = $this->kunde('Peter Schmidt');
-        $this->kfzVertrag($kunde, ['license_plate' => 'KI-AB 123']);
-
-        $doc = $this->analysiere($this->ocr('png'));
-
-        $this->assertSame('confirm', $doc->ai_extracted['match']['tier']);
-        $this->assertSame((string) $kunde->id, $doc->ai_extracted['match']['customer_id']);
+        $this->assertNull($doc->ai_extracted['match']);
         $this->assertNull($doc->customer_id);
     }
 
@@ -185,9 +259,8 @@ class FahrzeugscheinZuordnungTest extends TestCase
     }
 
     /**
-     * [ohne Fix rot] KI-132: echtes Handyfoto, aufgerichtet und in Graustufen
-     * gelesen - die kleinen Beschriftungen fehlen, die Ueberschrift heisst
-     * "Teil |", das Kennzeichen steht ohne "Amtliches Kennzeichen" davor.
+     * KI-132: echtes Handyfoto, aufgerichtet und in Graustufen gelesen - die
+     * kleinen Beschriftungen fehlen, die Ueberschrift heisst "Teil |".
      * Fixture = die Tesseract-Ausgabe mit ausgetauschten Daten.
      */
     public function test_handyfoto_ohne_lesbare_beschriftungen(): void
@@ -196,34 +269,18 @@ class FahrzeugscheinZuordnungTest extends TestCase
 
         $this->assertNotNull($r, 'Vorher: kein Parser, das Foto landete als "Sonstiges".');
         $k = $r['data']['kfz'];
-        $this->assertSame('KI X 77', $k['license_plate']);
         $this->assertSame('WEA0B000X0AB12345', $k['vin'], 'So gelesen - verlesen, aber nicht "repariert".');
         $this->assertSame('0005', $k['hsn']);
         $this->assertSame('733', $k['tsn'], 'TSN darf rein numerisch sein (Feld 2.2 "73301A").');
         $this->assertSame('2006-05-03', $k['first_registration']);
-
-        $p = $r['data']['person'];
-        $this->assertSame('MUSTERWEG', $p['street']);
-        $this->assertSame('12', $p['house_number'], 'Rauschen "he" ist keine Hausnummer-Endung.');
-        $this->assertSame('24103', $p['zip']);
-        $this->assertArrayNotHasKey('last_name', $p, 'Namen sind im Rauschen nicht sicher lesbar - nicht raten.');
+        $this->assertNurFahrzeugfelder($r);
 
         $kette = app(DocumentTemplateParser::class)->parse($this->ocr('handyfoto'));
         $this->assertSame('fahrzeugschein', $kette['type'] ?? null);
     }
 
-    /** Zwei kennzeichenfoermige Woerter ohne Beschriftung -> keins. */
-    public function test_kennzeichen_ohne_beschriftung_nur_wenn_eindeutig(): void
-    {
-        $text = str_replace('KI X77 PERSONENKRAFTWAGEN', 'KI X77 PERSONENKRAFTWAGEN HH AB 12', $this->ocr('handyfoto'));
-
-        $r = (new FahrzeugscheinParser)->parse($text);
-
-        $this->assertArrayNotHasKey('license_plate', $r['data']['kfz']);
-    }
-
-    /** [ohne Fix rot] FIN in einem verwechselbaren Zeichen verlesen + Kennzeichen passt -> automatisch. */
-    public function test_verlesene_fin_mit_kennzeichen_ordnet_zu(): void
+    /** Verlesene FIN (ein Zeichen) -> Vorschlag "aehnlich", nie automatisch. */
+    public function test_verlesene_fin_ist_nur_vorschlag(): void
     {
         $kunde = $this->kunde('Rami Haddad');
         $vertrag = $this->kfzVertrag($kunde, ['vin' => 'WBA0B000X0AB12345', 'license_plate' => 'KI-X 77']);
@@ -231,8 +288,8 @@ class FahrzeugscheinZuordnungTest extends TestCase
         $doc = $this->analysiere($this->ocr('handyfoto'));
 
         $this->assertSame('fin_aehnlich', $doc->ai_extracted['match']['via']);
-        $this->assertSame((string) $kunde->id, (string) $doc->customer_id);
-        $this->assertSame((string) $vertrag->id, (string) $doc->contract_id);
+        $this->assertSame('confirm', $doc->ai_extracted['match']['tier']);
+        $this->assertNull($doc->customer_id);
         $this->assertSame('WBA0B000X0AB12345', $vertrag->fresh()->vehicleDetail->vin, 'Die erfasste FIN bleibt.');
     }
 

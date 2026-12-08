@@ -21,6 +21,12 @@
 <div class="card" style="max-width:980px;">
     <form method="POST" action="{{ route('admin.contract.store', $customer->id) }}" data-aenderungen-warnen>
         @csrf
+        @if(!empty($ausDokument))
+            <input type="hidden" name="aus_dokument" value="{{ $ausDokument->id }}">
+            <div class="alert alert-info" style="margin-bottom:14px;">
+                🚗 Fahrzeugdaten aus dem Fahrzeugschein vorausgefüllt (FIN, Erstzulassung, HSN/TSN, Kraftstoff, Getriebe, Farbe, Hersteller, Modell) – bitte prüfen und Versicherer, Beginn und Beitrag ergänzen. Kennzeichen und Halterdaten werden aus dem Fahrzeugschein nicht übernommen.
+            </div>
+        @endif
         @include('admin.partials.contract_form_fields')
 
         <div class="aktionsleiste" style="justify-content:flex-start;">

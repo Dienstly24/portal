@@ -1,6 +1,6 @@
 # Routen-Inventar (generiert)
 
-Generiert am 05.12.2026 aus `php artisan route:list --json` (649 Routen).
+Generiert am 08.12.2026 aus `php artisan route:list --json` (651 Routen).
 **Nicht von Hand pflegen** - neu erzeugen mit `scripts/wissensbasis-routen.php` (Aufruf siehe Dateikopf).
 Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintraegen gilt der ENGSTE (alle muessen passen).
 
@@ -134,6 +134,8 @@ Schutz: `staff` = role:admin,manager,support,employee; bei mehreren role-Eintrae
 | POST | `admin/documents/{id}/dokumenttyp` | admin.documents.dokumenttyp | auth role:staff throttle:600,10 |
 | GET | `admin/documents/{id}/download` | admin.documents.download | auth role:staff |
 | GET | `admin/documents/{id}/erkannter-text` | admin.documents.ocr_text | auth role:staff throttle:120,10 |
+| POST | `admin/documents/{id}/fahrzeug-anlegen` | admin.documents.fahrzeug_anlegen | auth role:staff throttle:300,10 |
+| POST | `admin/documents/{id}/fahrzeugschein-zuordnen` | admin.documents.fahrzeugschein_zuordnen | auth role:staff throttle:300,10 |
 | GET | `admin/documents/{id}/kunden-vorschlaege` | admin.documents.customer_suggestions | auth role:staff throttle:600,1 |
 | POST | `admin/documents/{id}/reanalyze` | admin.documents.reanalyze | auth role:staff throttle:300,10 |
 | POST | `admin/documents/{id}/replace` | admin.documents.replace | auth role:staff |
