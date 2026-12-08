@@ -31,6 +31,7 @@ Stand 23.09.2026 nach der ersten Reparaturrunde (Branch `claude/zen-sagan-xmewba
 | KI-117 | MEDIUM | cost/correctness | OCR (Seitenanalyse PSM 3) verlor auf Kartenfotos fast alle Felder - Gesundheitskarte lief zur KI | FIXED |
 | KI-118 | MEDIUM | correctness | Gesundheitskarten-Parser: exakte Ueberschrift verlangt, Beschriftungs-Rauschen als Name, Vornamen+Geburtsdatum in einer Zeile nicht gelesen | FIXED |
 | KI-119 | HIGH | legal/security | Kundenportal offen ohne Erlaubnis nach 34d GewO - globale serverseitige Sperre, Gast-Chat ohne Anmeldung | FIXED |
+| KI-150 | MEDIUM | correctness | FIN aus Dokumenten mit O/I (verlesene 0/1) wurde komplett verworfen; Q ohne Hinweis | FIXED |
 | KI-149 | HIGH | privacy/correctness | Fahrzeugschein: Kennzeichen, Zulassung auf den Halter und Halterdaten wurden gelesen und gespeichert; FIN-Treffer ordnete ohne Rueckfrage zu; Farbe/Getriebe fehlten | FIXED |
 | KI-148 | HIGH | correctness | Gehaltsabrechnung lieferte SV-Nr., Steuer-ID, Personalnummer, Steuerklasse, Eintritt und Stunden nicht; Arbeitgeber nur als Textfeld ohne Verlauf | FIXED |
 | KI-147 | HIGH | correctness | Abweichender Dokumentwert wurde bei der Uebernahme STILL verworfen; keine Herkunft je Feld; Steuer-ID/SV-Nr. auf der Familienkarte im Klartext | FIXED |
@@ -195,6 +196,14 @@ und PHPStan) auf `main` gruen ist.
 - **Location** `.github/workflows/deploy.yml` (Job `deploy`: `appleboy/ssh-action@v1.2.5`; ausserdem `shivammathur/setup-php@v2`)
 - **Description** Ein Tag ist verschiebbar: wird das Fremd-Repository uebernommen, laeuft fremder Code mit `SSH_PRIVATE_KEY` und Root-Deploy auf dem Produktionsserver. Abhilfe: auf vollstaendigen Commit-SHA pinnen (Dependabot aktualisiert SHA-Pins) oder den SSH-Schritt ohne Fremd-Action schreiben. Nicht in diesem PR geaendert: der SHA muss gegen GitHub geprueft werden, das war in der Audit-Umgebung nicht erreichbar.
 - **Discovered** 12.11.2026
+
+### KI-150 - FIN mit O/I aus der OCR verworfen
+- **Category** correctness · **Severity** MEDIUM · **Status** FIXED
+- **Location** `ValidatesExtractedFields::validatedVehicle`, `FahrzeugscheinParser`, `AnalyzeDocumentJob`
+- **Description** Betreiber-Hinweis 08.12.2026: die OCR liest die Ziffer 0 oft als "O" (seltener 1 als "I"). Eine FIN enthaelt nach ISO 3779 nie I/O/Q. Der Parser suchte nur Woerter OHNE I/O/Q, `validatedVehicle` verwarf solche Werte - die FIN fehlte dann ganz, die Suche ueber die FIN lief ins Leere. Ein Q wurde ebenso still verworfen.
+- **Fix (08.12.2026)**: `App\Support\FinNormierung::ausDokument()` setzt O -> 0 und I -> 1 zurueck (eindeutig laut Norm) und liefert einen Hinweis, der in der Zusammenfassung steht ("FIN korrigiert (O als 0 gelesen) – bitte prüfen"); Q -> keine FIN, Hinweis "FIN enthält Q – bitte manuell prüfen". Gilt fuer JEDE Quelle (Parser, KI, Heuristik). Der Parser sucht FIN-Kandidaten mit O/I/Q; eine saubere Fassung derselben FIN schlaegt die verlesene. Die Zuordnung bleibt ein Vorschlag; das Vertragsformular lehnt getippte I/O/Q weiterhin ab (KI-108).
+- **Test** `tests/Unit/FinNormierungTest.php`, `FahrzeugscheinZuordnungTest` (6 von 7 neuen Tests scheitern ohne den Fix)
+- **Discovered** 08.12.2026 (Betreiber-Hinweis)
 
 ### KI-149 - Fahrzeugschein: nur Fahrzeugdaten, Zuordnung erst nach Bestaetigung
 - **Category** privacy/correctness · **Severity** HIGH · **Status** FIXED

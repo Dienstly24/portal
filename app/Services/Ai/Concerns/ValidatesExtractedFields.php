@@ -8,6 +8,7 @@ use App\Models\ContractVehicleDetail;
 use App\Models\MeterReading;
 use App\Services\Ai\KrankenkasseType;
 use App\Support\Anschrift;
+use App\Support\FinNormierung;
 use App\Support\Firmenname;
 use App\Support\Kennung;
 use App\Support\PersonenName;
@@ -290,10 +291,11 @@ trait ValidatesExtractedFields
     {
         if (! is_array($in)) return [];
         $plate = $this->cleanString($in['license_plate'] ?? null, 15);
-        $vin = $this->cleanString($in['vin'] ?? null, 20);
-        if ($vin !== null && ! preg_match('/^[A-HJ-NPR-Z0-9]{11,17}$/i', $vin)) {
-            $vin = null; // FIN-Format unplausibel -> lieber weglassen als falsch speichern
-        }
+        // ISO 3779: O/I sind in einer FIN verlesene 0/1 und werden mit
+        // Hinweis korrigiert; Q oder ein unplausibles Format -> keine FIN
+        // (KI-149, App\Support\FinNormierung).
+        $finPruefung = FinNormierung::ausDokument($this->cleanString($in['vin'] ?? null, 20));
+        $vin = $finPruefung['fin'];
         // Wahrheitswerte (Deckung) nur uebernehmen, wenn eindeutig bool-artig.
         $bool = function ($v): ?bool {
             if (is_bool($v)) return $v;
@@ -323,7 +325,8 @@ trait ValidatesExtractedFields
 
         return array_filter([
             'license_plate' => $plate !== null ? mb_strtoupper($plate) : null,
-            'vin' => $vin !== null ? strtoupper($vin) : null,
+            'vin' => $vin,
+            'vin_hinweis' => $finPruefung['hinweis'],
             // Fahrzeugart nur aus der bekannten Werteliste (PKW, LKW ...).
             'vehicle_type' => isset(ContractVehicleDetail::VEHICLE_TYPES[$in['vehicle_type'] ?? null])
                 ? $in['vehicle_type'] : null,

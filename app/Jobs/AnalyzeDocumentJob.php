@@ -110,6 +110,13 @@ class AnalyzeDocumentJob implements ShouldQueue
         $fahrzeugschein = $result['type'] === 'fahrzeugschein';
         if ($fahrzeugschein) {
             $result = FahrzeugscheinParser::nurFahrzeugdaten($result);
+        } elseif (is_string($result['data']['kfz']['vin_hinweis'] ?? null)) {
+            // FIN aus dem Dokument korrigiert (O/I -> 0/1) oder mit Q
+            // verworfen: nie still, der Hinweis steht in der Zusammenfassung.
+            $result['summary'] = trim(($result['summary'] ?? '').' - '.$result['data']['kfz']['vin_hinweis'], ' -');
+        }
+        if (is_array($result['data']['kfz'] ?? null)) {
+            unset($result['data']['kfz']['vin_hinweis']);
         }
         try {
             $extracted = $result['data'];

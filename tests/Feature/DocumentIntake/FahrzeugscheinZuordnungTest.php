@@ -157,6 +157,45 @@ class FahrzeugscheinZuordnungTest extends TestCase
         $this->assertStringNotContainsString('XY 999', $r['summary']);
     }
 
+    /** [ohne Fix rot] KI-149: OCR liest 0 als "O" -> FIN korrigiert, Hinweis in der Zusammenfassung. */
+    public function test_fin_mit_o_wird_korrigiert_und_vorgeschlagen(): void
+    {
+        $kunde = $this->kunde('Erika Muster');
+        $this->kfzVertrag($kunde, ['vin' => 'WVWZZZ1KZAW023456']);
+        $text = "Zulassungsbescheinigung Teil I\nAmtliches Kennzeichen\nVOLKSWAGEN GOLF\n"
+            ."WVWZZZIKZAWO23456\n12.03.2015 0603 BJM123\n";
+
+        $doc = $this->analysiere($text);
+
+        $this->assertSame('fahrzeugschein', $doc->ai_type);
+        $this->assertSame('WVWZZZ1KZAW023456', $doc->ai_extracted['kfz']['vin']);
+        $this->assertArrayNotHasKey('vin_hinweis', $doc->ai_extracted['kfz']);
+        $this->assertStringContainsString('FIN korrigiert (O als 0, I als 1 gelesen) – bitte prüfen', $doc->ai_summary);
+        $this->assertSame((string) $kunde->id, $doc->ai_extracted['match']['customer_id']);
+        $this->assertSame('confirm', $doc->ai_extracted['match']['tier'], 'Korrigierte FIN bleibt ein Vorschlag.');
+        $this->assertNull($doc->customer_id);
+    }
+
+    /** [ohne Fix rot] Q: keine FIN, Hinweis zur manuellen Pruefung. */
+    public function test_fin_mit_q_wird_nicht_uebernommen(): void
+    {
+        $r = (new FahrzeugscheinParser)->parse("Zulassungsbescheinigung Teil I\nAmtliches Kennzeichen\n"
+            ."VOLKSWAGEN GOLF\nWVWZZZ1KZAWQ23456\n12.03.2015 0603 BJM123\n");
+
+        $this->assertArrayNotHasKey('vin', $r['data']['kfz']);
+        $this->assertStringContainsString('FIN enthält Q – bitte manuell prüfen', $r['summary']);
+    }
+
+    /** Saubere und verlesene Fassung derselben FIN zaehlen einmal - ohne Korrektur-Hinweis. */
+    public function test_saubere_fassung_schlaegt_verlesene(): void
+    {
+        $r = (new FahrzeugscheinParser)->parse("Zulassungsbescheinigung Teil I\nAmtliches Kennzeichen\n"
+            ."VOLKSWAGEN GOLF\nWVWZZZ1KZAWO23456\nWVWZZZ1KZAW023456\n12.03.2015 0603 BJM123\n");
+
+        $this->assertSame('WVWZZZ1KZAW023456', $r['data']['kfz']['vin']);
+        $this->assertStringNotContainsString('korrigiert', $r['summary']);
+    }
+
     /** Auch ein KI-Ergebnis wird auf die Fahrzeugfelder beschnitten. */
     public function test_ki_ergebnis_wird_beschnitten(): void
     {

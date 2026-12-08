@@ -403,7 +403,8 @@ Fachliche Begruendungen stehen in `CLAUDE.md` unter dem genannten Abschnitt.
 - Parser `FahrzeugscheinParser` (`FELDER`, `nurFahrzeugdaten()` fuer JEDE Quelle); Job `AnalyzeDocumentJob` (Treffer nur ueber `findVehicleMatch`, Stufe immer `confirm`); S `DocumentIntakeService::fahrzeugeMitFin`, `fahrzeugscheinUebernehmen`, `kfzAusDokument`, Kennzeichen-Nachtrag ueber die FIN in `linkMatchingContract`; Concern `ValidatesExtractedFields` (`color`, `transmission`); C `Admin\FahrzeugscheinController`, `Admin\ContractController` (Vorbelegung `aus_dokument`); V `admin/partials/inbox_fahrzeugschein`, `inbox_doc_row`, `contract_create`; KI-Prompt `ClaudeDocumentAiProvider`
 - Keine Migration (Spalten `color`/`transmission` bestanden)
 - Routen `POST admin/documents/{id}/fahrzeugschein-zuordnen`, `POST admin/documents/{id}/fahrzeug-anlegen`
-- Tests `FahrzeugscheinZuordnungTest`, `FahrzeugscheinBestaetigungTest` · Status **ACTIVE** (08.12.2026) · Issue KI-149
+- FIN aus Dokumenten: O/I -> 0/1 mit Hinweis, Q -> keine FIN (`App\Support\FinNormierung`, in `validatedVehicle`, KI-150)
+- Tests `FahrzeugscheinZuordnungTest`, `FahrzeugscheinBestaetigungTest`, `tests/Unit/FinNormierungTest.php` · Status **ACTIVE** (08.12.2026) · Issue KI-149, KI-150
 
 ## J. Entfernt / tot
 

@@ -5,6 +5,7 @@ namespace App\Services\Ai\TemplateParsers;
 use App\Models\ContractVehicleDetail;
 use App\Services\Ai\Concerns\ValidatesExtractedFields;
 use App\Services\Ai\Contracts\DocumentTemplateParser;
+use App\Support\FinNormierung;
 
 /**
  * Gratis-Parser fuer das FOTO eines Fahrzeugscheins (Zulassungsbescheinigung
@@ -26,8 +27,9 @@ use App\Services\Ai\Contracts\DocumentTemplateParser;
  * Scheins kommen in WECHSELNDER Reihenfolge an, die Feldkennungen ("E",
  * "2.1", "C.1.2") fast nie sauber, und einmal fehlte die FIN ganz. Gelesen
  * wird deshalb nach der FORM der Werte, nicht nach Spalten oder Kennungen:
- * - FIN: das EINZIGE 17-stellige Zeichen-Wort ohne I/O/Q mit Buchstaben UND
- *   Ziffern. Zwei verschiedene -> keine FIN (nie raten).
+ * - FIN: das EINZIGE 17-stellige Zeichen-Wort mit Buchstaben UND Ziffern;
+ *   O/I werden als 0/1 gelesen (ISO 3779, mit Hinweis), Q ergibt keine FIN.
+ *   Zwei verschiedene -> keine FIN (nie raten).
  * - Erstzulassung + HSN/TSN: das Datum, auf das in DERSELBEN Zeile die
  *   4-stellige Herstellernummer folgt (Feld B, 2.1, 2.2).
  * - Hersteller: Feld 2 "FIAT (I)" (Kurzname + Laenderkennung), sonst genau
@@ -84,7 +86,8 @@ class FahrzeugscheinParser implements DocumentTemplateParser
         // oder Antrag spricht.
         $foto = ! $vokabular
             && str_contains($upper, 'ZULASSUNGSBES')
-            && preg_match('/(?<![A-Z0-9])[A-HJ-NPR-Z0-9]{17}(?![A-Z0-9])/u', $upper)
+            // FIN-artig: 17 Zeichen mit Ziffer; O/I/Q zaehlen mit (OCR, KI-149).
+            && preg_match('/(?<![A-Z0-9])(?=[A-Z0-9]{0,16}\d)[A-Z0-9]{17}(?![A-Z0-9])/u', $upper)
             && preg_match('/DEUTSCHLAND|BUNDESREPUBLIK|GEMEINSCHAFT|PERSONENKRAFTWAGEN/u', $upper)
             && ! preg_match('/VERSICHERUNG|BEITRAG|ANTRAG/u', $upper);
         if (! ($teil1 && $vokabular) && ! $foto) {
@@ -119,6 +122,7 @@ class FahrzeugscheinParser implements DocumentTemplateParser
     public static function nurFahrzeugdaten(array $result, string $hinweis = 'Bitte pruefen.'): array
     {
         $kfz = is_array($result['data']['kfz'] ?? null) ? $result['data']['kfz'] : [];
+        $finHinweis = is_string($kfz['vin_hinweis'] ?? null) ? $kfz['vin_hinweis'] : null;
         $kfz = array_intersect_key($kfz, array_flip(self::FELDER));
         // HSN = 4 Ziffern (Feld 2.1), TSN = die ersten 3 Zeichen von 2.2.
         if (isset($kfz['hsn']) && ! preg_match('/^\d{4}$/', (string) $kfz['hsn'])) {
@@ -150,12 +154,15 @@ class FahrzeugscheinParser implements DocumentTemplateParser
         }
 
         $result['data'] = [
-            'person' => [], 'versicherung' => [], 'kfz' => $kfz, 'gesundheit' => [],
+            // Der FIN-Hinweis reist mit, damit ein zweiter Durchlauf (Parser,
+            // dann AnalyzeDocumentJob) ihn nicht verliert; gespeichert wird
+            // er nicht (der Job entfernt ihn).
+            'person' => [], 'versicherung' => [], 'kfz' => $kfz + ($finHinweis !== null ? ['vin_hinweis' => $finHinweis] : []), 'gesundheit' => [],
             'bank' => [], 'personen' => [], 'energie' => [],
         ];
         $result['summary'] = 'Fahrzeugschein (Zulassungsbescheinigung Teil I)'
             .($teile !== [] ? ' - '.implode(' - ', $teile) : '')
-            .(isset($kfz['vin']) ? '' : ' - FIN nicht lesbar')
+            .($finHinweis !== null ? ' - '.$finHinweis : (isset($kfz['vin']) ? '' : ' - FIN nicht lesbar'))
             .' - '.$hinweis;
         $result['title'] = 'Fahrzeugschein'.(isset($kfz['manufacturer'])
             ? ' '.trim($kfz['manufacturer'].' '.($kfz['model'] ?? '')) : '');
@@ -169,16 +176,31 @@ class FahrzeugscheinParser implements DocumentTemplateParser
         $raw = [];
         $upper = mb_strtoupper($text);
 
+        // FIN-Kandidaten MIT I/O/Q suchen: die OCR liest 0/1 oft als O/I.
+        // Zwei Lesarten derselben FIN ("...O12" / "...012") zaehlen einmal;
+        // korrigiert wird in validatedVehicle (FinNormierung, mit Hinweis).
         $vins = [];
-        if (preg_match_all('/(?<![A-Z0-9])([A-HJ-NPR-Z0-9]{17})(?![A-Z0-9])/u', $upper, $mm)) {
+        $mitQ = null;
+        if (preg_match_all('/(?<![A-Z0-9])([A-Z0-9]{17})(?![A-Z0-9])/u', $upper, $mm)) {
             foreach ($mm[1] as $kandidat) {
-                if (preg_match('/\d/', $kandidat) && preg_match_all('/[A-Z]/', $kandidat) >= 2) {
-                    $vins[$kandidat] = true;
+                if (! preg_match('/\d/', $kandidat) || preg_match_all('/[A-Z]/', $kandidat) < 2) {
+                    continue;
+                }
+                $norm = FinNormierung::ausDokument($kandidat)['fin'];
+                if ($norm !== null) {
+                    // Eine sauber gelesene Fassung schlaegt die verlesene.
+                    if (! isset($vins[$norm]) || $kandidat === $norm) {
+                        $vins[$norm] = $kandidat;
+                    }
+                } elseif (str_contains($kandidat, 'Q')) {
+                    $mitQ = $kandidat;
                 }
             }
         }
         if (count($vins) === 1) {
-            $raw['vin'] = array_key_first($vins);
+            $raw['vin'] = reset($vins);
+        } elseif ($vins === [] && $mitQ !== null) {
+            $raw['vin'] = $mitQ; // ergibt keine FIN, aber den Hinweis
         }
 
         // Feld B (Erstzulassung) + 2.1 (HSN) + 2.2 (TSN) stehen in einer Zeile.

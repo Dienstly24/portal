@@ -8,6 +8,17 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 08.12.2026 - FIN aus Dokumenten: O/I als 0/1 korrigieren, Q zur Pruefung
+
+- Task: Betreiber-Hinweis 08.12.2026 (KI-150): "OCR liest Null manchmal als O - automatisch korrigieren; Q zur manuellen Pruefung".
+- Files: `App\Support\FinNormierung` (neu); Concern `ValidatesExtractedFields` (`validatedVehicle`); Parser `FahrzeugscheinParser` (Kandidaten mit O/I/Q, Foto-Erkennung); Job `AnalyzeDocumentJob` (Hinweis in die Zusammenfassung); Tests `tests/Unit/FinNormierungTest.php` (neu), `FahrzeugscheinZuordnungTest`; Doku.
+- Components: Dokumentanalyse (alle Quellen), Dokumenten-Eingang.
+- Database: keine.
+- API: keine. `ai_extracted.kfz` speichert keinen Hinweis (nur die Zusammenfassung traegt ihn).
+- Side effects: Dokumente, deren FIN bisher wegen O/I verworfen wurde, liefern jetzt eine FIN - und damit einen FIN-VORSCHLAG im Eingang (nie automatische Zuordnung beim Fahrzeugschein). Das Vertragsformular bleibt streng (KI-108).
+- Tests: volle Suite SQLite + MySQL 8, phpstan, pint.
+- Result: ACTIVE.
+
 ## 08.12.2026 - Fahrzeugschein: nur Fahrzeugdaten, Kunde ueber die FIN, Zuordnung nach Bestaetigung
 
 - Task: Betreiber-Auftrag 08.12.2026 (KI-149).

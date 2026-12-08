@@ -962,7 +962,14 @@ Vollstaendig in `docs/SICHERHEIT_SEC_1_BIS_5.md`, Netzwerkteil in
   Eingaben im Vertragsformular (Kfz + E-Scooter) ab, das Feld traegt
   zusaetzlich ein `pattern` (Browser warnt vor dem Absenden). Bewusst
   KEINE stille Umdeutung und KEINE Laengenpruefung (E-Scooter/Altfahrzeuge).
-  Der Dokumenten-Eingang verwarf I/O/Q schon vorher (`validatedVehicle`).
+  Im Dokumenten-Eingang gilt seit 08.12.2026 (KI-149) etwas anderes, weil
+  dort die OCR liest und nicht ein Mensch tippt: `App\Support\FinNormierung`
+  (in `validatedVehicle`, also fuer Parser, KI und Heuristik) setzt O -> 0
+  und I -> 1 zurueck - die Norm laesst an der Stelle nur die Ziffer zu -,
+  aber NIE STILL: der Hinweis "FIN korrigiert (O als 0 gelesen) – bitte
+  prüfen" steht in der Zusammenfassung. Ein Q hat keinen eindeutigen
+  Ersatz: dann KEINE FIN, nur "FIN enthält Q – bitte manuell prüfen".
+  Zugeordnet wird ueber eine korrigierte FIN weiterhin nur als Vorschlag.
   Test: `FahrgestellnummerValidierungTest`.
 - **Kfz-Versicherungsschein der WGV** (`WgvKfzPoliceParser`, 05.08.2026):
   kommt als HANDYFOTO - die Feldsuche laesst Doppelpunkt, Spaltenabstand UND
@@ -1107,7 +1114,9 @@ Vollstaendig in `docs/SICHERHEIT_SEC_1_BIS_5.md`, Netzwerkteil in
   eine KI-Zusammenfassung koennte sonst Name oder Kennzeichen nennen. Gelesen
   wird nach der FORM (an einer Chromium-Nachbildung mit Tesseract gemessen,
   Spalten und Feldkennungen kommen nicht an): FIN = das EINZIGE 17-stellige
-  Wort ohne I/O/Q (zwei verschiedene -> keine), Erstzulassung + HSN/TSN =
+  Wort mit Buchstaben und Ziffern, O/I als 0/1 gelesen (`FinNormierung`,
+  mit Hinweis; zwei verschiedene -> keine, eine saubere Fassung schlaegt die
+  verlesene), Erstzulassung + HSN/TSN =
   Datum mit 4-stelliger Nummer in derselben Zeile, Hersteller = "FIAT (I)"
   oder genau EINE bekannte Marke ("VOLKSWAGEN"), Modell = Wort dahinter,
   Farbe = hinter "Farbe" oder genau EIN Farbwort (nie aus einer Zeile mit
@@ -1139,8 +1148,8 @@ Vollstaendig in `docs/SICHERHEIT_SEC_1_BIS_5.md`, Netzwerkteil in
   gemusterter Grund; 42 -> 86 lesbare Woerter, Sieger = mehr Woerter, nie
   eine Mischung). Der Parser kommt ohne die kleinen Beschriftungen aus
   ("Teil |", Ueberschrift-Anfang + FIN-Wort + Formularaufdruck; TSN darf
-  numerisch sein). Eine verlesene FIN wird NIE repariert (Pruefziffer
-  mehrdeutig), sondern mit dem Bestand verglichen (`App\Support\FinVerlesen`:
+  numerisch sein). Eine verlesene FIN wird - ausser O/I -> 0/1 nach ISO 3779 (KI-149) - NIE
+  repariert (Pruefziffer mehrdeutig), sondern mit dem Bestand verglichen (`App\Support\FinVerlesen`:
   ein verwechselbares Zeichen) - beim Fahrzeugschein nur ein Hinweis
   "aehnliche FIN", die Zuordnung bleibt manuell. Test:
   `tests/Unit/FotoAusrichtungTest.php`.
