@@ -31,6 +31,7 @@ Stand 23.09.2026 nach der ersten Reparaturrunde (Branch `claude/zen-sagan-xmewba
 | KI-117 | MEDIUM | cost/correctness | OCR (Seitenanalyse PSM 3) verlor auf Kartenfotos fast alle Felder - Gesundheitskarte lief zur KI | FIXED |
 | KI-118 | MEDIUM | correctness | Gesundheitskarten-Parser: exakte Ueberschrift verlangt, Beschriftungs-Rauschen als Name, Vornamen+Geburtsdatum in einer Zeile nicht gelesen | FIXED |
 | KI-119 | HIGH | legal/security | Kundenportal offen ohne Erlaubnis nach 34d GewO - globale serverseitige Sperre, Gast-Chat ohne Anmeldung | FIXED |
+| KI-152 | MEDIUM | correctness | Energieportal-Screenshot: Telefon, E-Mail oder IBAN fehlten "manchmal" - die OCR-Seitenanalyse liess je Bild andere Zeilen weg | FIXED |
 | KI-151 | MEDIUM | cost/correctness | Dokumenten-Eingang: NAFI-Kfz-Antrag fuer ein neu anzumeldendes Fahrzeug (Kennzeichen nur "MA", FIN "---") nicht erkannt | FIXED |
 | KI-150 | MEDIUM | correctness | FIN aus Dokumenten mit O/I (verlesene 0/1) wurde komplett verworfen; Q ohne Hinweis | FIXED |
 | KI-149 | HIGH | privacy/correctness | Fahrzeugschein: Kennzeichen, Zulassung auf den Halter und Halterdaten wurden gelesen und gespeichert; FIN-Treffer ordnete ohne Rueckfrage zu; Farbe/Getriebe fehlten | FIXED |
@@ -197,6 +198,14 @@ und PHPStan) auf `main` gruen ist.
 - **Location** `.github/workflows/deploy.yml` (Job `deploy`: `appleboy/ssh-action@v1.2.5`; ausserdem `shivammathur/setup-php@v2`)
 - **Description** Ein Tag ist verschiebbar: wird das Fremd-Repository uebernommen, laeuft fremder Code mit `SSH_PRIVATE_KEY` und Root-Deploy auf dem Produktionsserver. Abhilfe: auf vollstaendigen Commit-SHA pinnen (Dependabot aktualisiert SHA-Pins) oder den SSH-Schritt ohne Fremd-Action schreiben. Nicht in diesem PR geaendert: der SHA muss gegen GitHub geprueft werden, das war in der Audit-Umgebung nicht erreichbar.
 - **Discovered** 12.11.2026
+
+### KI-152 - Energieportal-Screenshot: Telefon/E-Mail/IBAN fehlen manchmal
+- **Category** correctness · **Severity** MEDIUM · **Status** FIXED
+- **Location** `App\Services\Ocr\TesseractTextExtractor::portalSeiteNachlesen`, `EnergiePortalAuftragParser`
+- **Description** Betreiber-Meldung 11.12.2026 mit zwei Mainova-Screenshots desselben Kunden (Strom + Gas): im einen fehlten Telefon und E-Mail, im anderen E-Mail und IBAN. Gemessen: nicht der Parser, sondern die OCR. Die Seitenanalyse PSM 3 ordnet die Spalten mit gepunktet unterstrichenen Beschriftungen je Bild anders und laesst ganze Zeilen weg ("Mail:", "Konto:", "IBAN:"; aus "BLZ:" wurde "E", die Telefonzeile war damit unlesbar).
+- **Fix (11.12.2026)**: Auftragsseiten werden zusaetzlich als Block (PSM 6) gelesen - zuerst im Original, dann vergroessert; es gewinnt der Lauf mit mehr Kontakt-/Bankangaben. Logo-Rauschen vor der Strasse ("L Musterstr.") faellt weg. Grenze: der BIC kann verlesen sein (5/S), die IBAN ist per Pruefziffer gesichert.
+- **Test** `EnergiePortalOcrNachlesenTest` (5 Faelle, 3 scheitern ohne den Fix)
+- **Discovered** 11.12.2026 (Betreiber)
 
 ### KI-151 - Eingang: NAFI-Kfz-Antrag fuer eine Neuzulassung nicht erkannt
 - **Category** cost/correctness · **Severity** MEDIUM · **Status** FIXED

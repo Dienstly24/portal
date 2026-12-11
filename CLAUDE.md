@@ -841,6 +841,17 @@ Vollstaendig in `docs/SICHERHEIT_SEC_1_BIS_5.md`, Netzwerkteil in
   Sparkasse)") geht bewusst NUR in die Zusammenfassung: die Kundenakte hat
   dafuer kein Feld, und `validatedBank` speichert ausschliesslich
   IBAN/BIC/Kontoinhaber - ein `bank_name` waere ein toter Wert.
+  **ZEILEN FEHLEN JE BILD ANDERS (KI-152, 11.12.2026)**: "mal fehlt die
+  Handynummer, mal die E-Mail" - an zwei Mainova-Screenshots gemessen lag es
+  an der OCR, nicht am Parser: PSM 3 liess je Bild andere Zeilen der
+  Kontoinhaber-/Kontaktspalte weg (Mail, Konto, IBAN; "BLZ:" als "E").
+  `TesseractTextExtractor::portalSeiteNachlesen` liest eine Auftragsseite
+  (Auftragsnummer + Belieferung/Kontoinhaber) zusaetzlich als Block (PSM 6),
+  zuerst im ORIGINAL (ein Retina-Screenshot hat schon grosse Schrift, die
+  Vergroesserung verlas "513" als "s13"), und nimmt den Lauf mit MEHR
+  Kontakt-/Bankangaben - nie eine Mischung. Ein einzelner Buchstabe vor der
+  Strasse ist Logo-Rauschen und faellt weg. Der BIC kann verlesen sein (5/S,
+  nicht pruefbar); die IBAN ist per Pruefziffer gesichert.
 - **Gruenwelt-LIEFERBESTAETIGUNG (Strom/Gas)** (`GruenweltLieferbestaetigungParser`,
   28.08.2026): das Bestaetigungsschreiben NACH dem Auftrag (Gruenwelt
   Waermestrom GmbH / Gruenwelt Energie GmbH, digitale Textebene). Stufe

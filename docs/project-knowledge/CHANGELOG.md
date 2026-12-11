@@ -8,6 +8,15 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 11.12.2026 - Energieportal-Screenshot: Telefon/E-Mail/IBAN zuverlaessig lesen (KI-152)
+
+- **Task**: Betreiber-Meldung: bei Mainova-Auftraegen fehlt mal die Handynummer, mal die E-Mail.
+- **Files Changed**: `app/Services/Ocr/TesseractTextExtractor.php`, `app/Services/Ai/TemplateParsers/EnergiePortalAuftragParser.php`, `tests/Feature/Ai/EnergiePortalOcrNachlesenTest.php`, `CLAUDE.md`, Wissensbasis.
+- **Database Changes**: keine. **API Changes**: keine.
+- **Potential Side Effects**: Auftragsseiten (Auftragsnummer + Belieferung/Kontoinhaber) kosten einen bis zwei weitere Tesseract-Laeufe (Sekunden, kein Geld). Andere Dokumente unveraendert.
+- **Tests Performed**: beide echten Screenshots durch die Kette aus dem Container (vorher: Telefon+Mail bzw. Mail+IBAN fehlten; nachher vollstaendig); neuer Test scheitert ohne Fix in 3 von 5 Faellen; volle Suite, `pint`, `phpstan`.
+- **Result**: erledigt.
+
 ## 11.12.2026 - Sicherheitsupdate laravel/framework 13.46.0 + smalot/pdfparser 2.15.0
 
 - **Task**: Der Deploy von PR #463 wurde uebersprungen, weil der CI-Job "Sicherheitspruefung der Abhaengigkeiten" rot war: am 07./09.12.2026 veroeffentlichte Advisories (laravel/framework < 13.46.0: sechs mittlere, u.a. X-Forwarded-Prefix, Operator-Injection in whereRelation, Open Redirect; smalot/pdfparser <= 2.14.0: Endlos-Rekursion in Form::getText()).
