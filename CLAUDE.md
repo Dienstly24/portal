@@ -935,6 +935,16 @@ Vollstaendig in `docs/SICHERHEIT_SEC_1_BIS_5.md`, Netzwerkteil in
   jetzt abgetrennt (steht NUR eine Klammer da, gilt ihr Inhalt); ist das
   Feld unlesbar, gilt die Briefkopf-Zeile MIT Rechtsform vor dem Titel -
   ohne Rechtsform wird nichts geraten.
+  **Neuzulassung ohne Kennzeichen und FIN** (KI-151, 11.12.2026): beim
+  Antrag fuer ein NEU anzumeldendes Fahrzeug steht "Amtliches
+  Kennzeichen: MA" (nur der Zulassungsbezirk) und "Fahrgestellnummer: ---".
+  Der Parser verlangte Kennzeichen ODER FIN und gab null zurueck - das
+  Dokument lief als "Sonstiges / KI empfohlen". Kern ist jetzt
+  Kennzeichen/FIN ODER Versicherer plus eVB-Nummer bzw. HSN/TSN; die
+  Zusammenfassung sagt "Kennzeichen noch nicht zugeteilt (Zulassungsbezirk
+  MA)" / "FIN noch nicht angegeben" - ein Bezirk allein wird nie als
+  Kennzeichen gespeichert. Dazu "Typschluessel: AGT" (ohne "TSN /
+  Fahrzeug") -> `tsn` und "Selbstbeteiligung in Teilkasko/Vollkasko".
 - **WhatsApp-Webhook protokolliert JEDE Zustellung** (19.11.2026, KI-109):
   Kanal `whatsapp_webhook` -> `storage/logs/whatsapp-webhook-JJJJ-MM-TT.log`
   (14 Tage, personenbezogen). Je Aufruf "Zustellung eingegangen" (ganze
