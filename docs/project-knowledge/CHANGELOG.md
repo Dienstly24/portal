@@ -8,6 +8,15 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 11.12.2026 - Sicherheitsupdate laravel/framework 13.46.0 + smalot/pdfparser 2.15.0
+
+- **Task**: Der Deploy von PR #463 wurde uebersprungen, weil der CI-Job "Sicherheitspruefung der Abhaengigkeiten" rot war: am 07./09.12.2026 veroeffentlichte Advisories (laravel/framework < 13.46.0: sechs mittlere, u.a. X-Forwarded-Prefix, Operator-Injection in whereRelation, Open Redirect; smalot/pdfparser <= 2.14.0: Endlos-Rekursion in Form::getText()).
+- **Files Changed**: `composer.lock` (nur diese zwei Pakete), Wissensbasis.
+- **Database Changes**: keine. **API Changes**: keine.
+- **Potential Side Effects**: keine erwartet (Patch-/Minor-Versionen).
+- **Tests Performed**: `composer audit --locked` = keine Advisories; volle Suite, `phpstan`.
+- **Result**: erledigt. Lehre: ein roter Audit-Job auf `main` haelt JEDEN Deploy an, auch den einer fachfremden Aenderung - nach einem Merge den Deploy-Lauf pruefen.
+
 ## 11.12.2026 - NAFI-Kfz-Antrag fuer eine Neuzulassung gratis lesen (KI-151)
 
 - **Task**: Betreiber-Meldung: NAFI-Kfz-Antrag (R+V, Lkw) wird weder als Antrag noch als Vertrag erkannt.
