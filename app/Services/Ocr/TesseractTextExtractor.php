@@ -72,7 +72,9 @@ class TesseractTextExtractor implements LiestErsatzfassung, TextExtractorInterfa
                     Log::warning('OCR-Zeitbudget erschoepft - Teilergebnis nach '.count($pages).' Seiten.');
                     break;
                 }
-                $pages[] = trim($this->kartenNachlesen($this->ocrImage($image), $image, $deadline));
+                $pages[] = trim($this->portalSeiteNachlesen(
+                    $this->kartenNachlesen($this->ocrImage($image), $image, $deadline), $image, $deadline,
+                    $mime === 'application/pdf' ? null : $dir.'/input.'.(self::IMAGE_EXTENSIONS[$mime] ?? '')));
             }
 
             if ($mime !== 'application/pdf' && count($pages) === 1 && microtime(true) < $deadline) {
@@ -293,6 +295,72 @@ class TesseractTextExtractor implements LiestErsatzfassung, TextExtractorInterfa
         }
 
         return $sieger;
+    }
+
+    /**
+     * AUFTRAGSSEITE eines Vertriebsportals als EIN Block nachlesen
+     * (Betreiber-Meldung 11.12.2026, an zwei Mainova-Screenshots desselben
+     * Kunden gemessen: "mal fehlt die Handynummer, mal die E-Mail").
+     * Die Seite hat zwei bis drei Spalten mit gepunktet unterstrichenen
+     * Beschriftungen (Tel:, Mail:, Konto:, BLZ:). Die Standard-Seitenanalyse
+     * (PSM 3) ordnet diese Spalten je Bild anders - und laesst dabei ganze
+     * Zeilen weg: im einen Bild fehlten Mail, Konto und die BLZ-Beschriftung
+     * (aus "BLZ:" wurde "E", die Telefonzeile war dadurch unlesbar), im
+     * anderen Mail, BLZ und IBAN. Welche Zeile verloren geht, haengt an
+     * Pixeln, nicht am Inhalt - deshalb "manchmal". Als ein Block gelesen
+     * (PSM 6) kamen in BEIDEN Bildern alle Angaben zeilenweise an.
+     *
+     * Bewusst eng: nur bei einer Auftragsseite (Auftragsnummer + Belieferung
+     * bzw. Kontoinhaber). Gewonnen hat der Lauf mit MEHR Kontakt- und
+     * Bankangaben, nie eine Mischung; bei Gleichstand bleibt der fruehere.
+     */
+    private function portalSeiteNachlesen(string $text, string $path, float $deadline, ?string $original = null): string
+    {
+        if (microtime(true) >= $deadline
+            || ! preg_match('/Auftragsnummer/iu', $text)
+            || ! preg_match('/Belieferung|Kontoinhaber/iu', $text)) {
+            return $text;
+        }
+
+        // Zuerst das ORIGINAL, wenn das Bild vergroessert wurde: ein
+        // Retina-Screenshot (rund 1800 px breit) liegt unter der
+        // Vergroesserungsgrenze, hat aber laengst grosse Schrift - nach dem
+        // Verdoppeln las Tesseract am zweiten Mainova-Bild "abdis13" statt
+        // "abdi513" und "LMarxstr.". Das Original gewinnt bei Gleichstand.
+        $sieger = $text;
+        $kandidaten = $original !== null && $original !== $path && is_file($original)
+            ? [$original, $path] : [$path];
+        foreach ($kandidaten as $bild) {
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+            $block = $this->ocrImage($bild, '6');
+            if (self::kontaktAngaben($block) > self::kontaktAngaben($sieger)) {
+                $sieger = $block;
+            }
+        }
+
+        return $sieger;
+    }
+
+    /** Anzahl der gelesenen Kontakt- und Bankangaben einer Auftragsseite. */
+    private static function kontaktAngaben(string $text): int
+    {
+        $muster = [
+            '/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/iu',
+            '/\bTel(?:efon)?\s*:?\s*\+?[0-9][0-9 \/-]{6,}/iu',
+            '/\b(?:Mobil|Handy)\s*:?\s*\+?[0-9][0-9 \/-]{6,}/iu',
+            '/\bKonto\s*:?\s*[0-9]{5,}/iu',
+            '/\bBLZ\s*:?\s*[0-9]{8}/iu',
+            '/\bIBAN\s*:?\s*[A-Z]{2}[0-9]{2}/iu',
+            '/\bBIC\s*:?\s*[A-Z]{6}/iu',
+        ];
+        $n = 0;
+        foreach ($muster as $m) {
+            $n += preg_match($m, $text);
+        }
+
+        return $n;
     }
 
     /**
