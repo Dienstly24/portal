@@ -353,4 +353,61 @@ class NafiKfzAntragParserTest extends TestCase
         $this->assertSame('KRAVAG LOGISTIC', $contract->insurer);
         $this->assertSame('antrag', $contract->stage);
     }
+
+    /**
+     * Antrag fuer ein NEU anzumeldendes Fahrzeug (Betreiber-Upload
+     * 11.12.2026, KI-151): Kennzeichen steht nur als Zulassungsbezirk ("MA"),
+     * die FIN als "---". Vorher verlangte der Parser Kennzeichen ODER FIN und
+     * gab null zurueck - das Dokument lief als "Sonstiges / KI empfohlen".
+     * Kern ist hier der Versicherer plus eVB-Nummer.
+     */
+    private function neuzulassungText(bool $mitEvb = true): string
+    {
+        $text = strtr($this->antragText('Teilkasko'), [
+            $this->row('Amtliches Kennzeichen', 'RD - AS 1212') => $this->row('Amtliches Kennzeichen', 'MA'),
+            $this->row('Fahrgestellnummer', 'ZFA25000001174717') => $this->row('Fahrgestellnummer', '---'),
+            $this->row('HSN / Hersteller', '4136 - FIAT') => $this->row('HSN / Hersteller', '0035 - OPEL')."\n"
+                .$this->row('Herstellerschlüssel', '35')."\n".$this->row('Typschlüssel', 'AGT'),
+            $this->row('Gewünschte Kaskoart', 'Teilkasko') => $this->row('Gewünschte Kaskoart', 'Teilkasko')."\n"
+                .$this->row('Selbstbeteiligung in Teilkasko', '150 EUR (gewünscht 150 EUR)'),
+        ]);
+        if (! $mitEvb) {
+            $text = (string) preg_replace('/^.*eVB - Nummer.*$\R?/mu', '', $text);
+            $text = str_replace([$this->row('HSN / Hersteller', '0035 - OPEL'), $this->row('Typschlüssel', 'AGT')], '', $text);
+        }
+
+        return $text;
+    }
+
+    public function test_antrag_fuer_neuzulassung_ohne_kennzeichen_und_fin(): void
+    {
+        $r = (new NafiKfzAntragParser)->parse($this->neuzulassungText());
+
+        $this->assertNotNull($r, 'vorher: null, weil weder Kennzeichen noch FIN feststehen');
+        $this->assertSame('kfz_vertrag', $r['type']);
+        $this->assertSame('antrag', $r['data']['versicherung']['document_stage']);
+        $this->assertSame('Itzehoer Versicherung', $r['data']['versicherung']['insurer']);
+        $this->assertArrayNotHasKey('license_plate', $r['data']['kfz'], '"MA" allein ist kein Kennzeichen');
+        $this->assertArrayNotHasKey('vin', $r['data']['kfz']);
+        $this->assertSame('0035', $r['data']['kfz']['hsn']);
+        $this->assertSame('AGT', $r['data']['kfz']['tsn']);
+        $this->assertSame(150, $r['data']['kfz']['teilkasko_deductible']);
+        $this->assertTrue($r['data']['kfz']['has_teilkasko']);
+        $this->assertSame('Mustermann', $r['data']['person']['last_name']);
+        $this->assertStringContainsString('Kennzeichen noch nicht zugeteilt (Zulassungsbezirk MA)', $r['summary']);
+        $this->assertStringContainsString('FIN noch nicht angegeben', $r['summary']);
+    }
+
+    public function test_neuzulassung_greift_auch_in_der_echten_kette(): void
+    {
+        $r = app(DocumentTemplateParser::class)->parse($this->neuzulassungText());
+
+        $this->assertNotNull($r);
+        $this->assertStringStartsWith('Kfz-Antrag (NAFI)', $r['summary']);
+    }
+
+    public function test_ohne_kennzeichen_fin_evb_und_hsn_greift_er_nicht(): void
+    {
+        $this->assertNull((new NafiKfzAntragParser)->parse($this->neuzulassungText(mitEvb: false)));
+    }
 }

@@ -8,6 +8,15 @@ API Changes · Potential Side Effects · Tests Performed · Result.
 
 ---
 
+## 11.12.2026 - NAFI-Kfz-Antrag fuer eine Neuzulassung gratis lesen (KI-151)
+
+- **Task**: Betreiber-Meldung: NAFI-Kfz-Antrag (R+V, Lkw) wird weder als Antrag noch als Vertrag erkannt.
+- **Files Changed**: `app/Services/Ai/TemplateParsers/NafiKfzAntragParser.php`, `tests/Feature/Ai/NafiKfzAntragParserTest.php`, `CLAUDE.md`, Wissensbasis.
+- **Database Changes**: keine. **API Changes**: keine.
+- **Potential Side Effects**: NAFI-Antraege ohne Kennzeichen/FIN, aber mit Versicherer und eVB bzw. HSN/TSN, werden jetzt als Kfz-Antrag erkannt (vorher Heuristik/KI). Bereits hochgeladene Dokumente profitieren erst nach "Neu analysieren".
+- **Tests Performed**: echtes PDF (pdftotext -layout) durch die Kette aus dem Container; volle Suite, `pint`, `phpstan`.
+- **Result**: erledigt.
+
 ## 08.12.2026 - FIN aus Dokumenten: O/I als 0/1 korrigieren, Q zur Pruefung
 
 - Task: Betreiber-Hinweis 08.12.2026 (KI-150): "OCR liest Null manchmal als O - automatisch korrigieren; Q zur manuellen Pruefung".

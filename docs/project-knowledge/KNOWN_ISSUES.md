@@ -31,6 +31,7 @@ Stand 23.09.2026 nach der ersten Reparaturrunde (Branch `claude/zen-sagan-xmewba
 | KI-117 | MEDIUM | cost/correctness | OCR (Seitenanalyse PSM 3) verlor auf Kartenfotos fast alle Felder - Gesundheitskarte lief zur KI | FIXED |
 | KI-118 | MEDIUM | correctness | Gesundheitskarten-Parser: exakte Ueberschrift verlangt, Beschriftungs-Rauschen als Name, Vornamen+Geburtsdatum in einer Zeile nicht gelesen | FIXED |
 | KI-119 | HIGH | legal/security | Kundenportal offen ohne Erlaubnis nach 34d GewO - globale serverseitige Sperre, Gast-Chat ohne Anmeldung | FIXED |
+| KI-151 | MEDIUM | cost/correctness | Dokumenten-Eingang: NAFI-Kfz-Antrag fuer ein neu anzumeldendes Fahrzeug (Kennzeichen nur "MA", FIN "---") nicht erkannt | FIXED |
 | KI-150 | MEDIUM | correctness | FIN aus Dokumenten mit O/I (verlesene 0/1) wurde komplett verworfen; Q ohne Hinweis | FIXED |
 | KI-149 | HIGH | privacy/correctness | Fahrzeugschein: Kennzeichen, Zulassung auf den Halter und Halterdaten wurden gelesen und gespeichert; FIN-Treffer ordnete ohne Rueckfrage zu; Farbe/Getriebe fehlten | FIXED |
 | KI-148 | HIGH | correctness | Gehaltsabrechnung lieferte SV-Nr., Steuer-ID, Personalnummer, Steuerklasse, Eintritt und Stunden nicht; Arbeitgeber nur als Textfeld ohne Verlauf | FIXED |
@@ -196,6 +197,14 @@ und PHPStan) auf `main` gruen ist.
 - **Location** `.github/workflows/deploy.yml` (Job `deploy`: `appleboy/ssh-action@v1.2.5`; ausserdem `shivammathur/setup-php@v2`)
 - **Description** Ein Tag ist verschiebbar: wird das Fremd-Repository uebernommen, laeuft fremder Code mit `SSH_PRIVATE_KEY` und Root-Deploy auf dem Produktionsserver. Abhilfe: auf vollstaendigen Commit-SHA pinnen (Dependabot aktualisiert SHA-Pins) oder den SSH-Schritt ohne Fremd-Action schreiben. Nicht in diesem PR geaendert: der SHA muss gegen GitHub geprueft werden, das war in der Audit-Umgebung nicht erreichbar.
 - **Discovered** 12.11.2026
+
+### KI-151 - Eingang: NAFI-Kfz-Antrag fuer eine Neuzulassung nicht erkannt
+- **Category** cost/correctness · **Severity** MEDIUM · **Status** FIXED
+- **Location** `App\Services\Ai\TemplateParsers\NafiKfzAntragParser`
+- **Description** Betreiber-Upload 11.12.2026 (R+V, Lkw bis 3,5 t, NAFI): "das System erkennt weder Auftrag noch Vertrag". Gemessen (pdftotext -layout): kein Parser griff. Der NAFI-Parser verlangte als Kern Kennzeichen ODER FIN - beim Antrag fuer ein neu anzumeldendes Fahrzeug steht aber nur der Zulassungsbezirk ("MA") und "---". Das trifft jeden Antrag zu einer Neuzulassung.
+- **Fix (11.12.2026)**: Kern auch Versicherer plus eVB-Nummer bzw. HSN/TSN; Bezirk/fehlende FIN stehen in der Zusammenfassung, nie als Kennzeichen. Zusaetzlich "Typschluessel" -> TSN und Selbstbeteiligung Teil-/Vollkasko. Am echten PDF geprueft: Antrag, R+V, Beitrag, SF, Teilkasko + SB, Schutzbrief, HSN/TSN, Kundin und IBAN werden gratis gelesen.
+- **Test** `NafiKfzAntragParserTest` (3 neue Faelle, die zwei positiven scheitern ohne den Fix)
+- **Discovered** 11.12.2026 (Betreiber)
 
 ### KI-150 - FIN mit O/I aus der OCR verworfen
 - **Category** correctness · **Severity** MEDIUM · **Status** FIXED

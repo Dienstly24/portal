@@ -59,14 +59,23 @@ class NafiKfzAntragParser implements DocumentTemplateParser
         $insurance = $this->parseInsurance();
         $bank = $this->parseBank();
 
-        // Ohne belastbaren Kern (Kennzeichen oder FIN) der normalen Analyse
-        // ueberlassen.
-        if (($vehicle['license_plate'] ?? null) === null && ($vehicle['vin'] ?? null) === null) {
+        $evb = $this->labelValue('eVB - Nummer') ?? $this->labelValue('eVB-Nummer');
+
+        // Kern: Kennzeichen oder FIN - ODER Versicherer plus eVB bzw.
+        // HSN/TSN. Beim Antrag fuer ein NEU anzumeldendes Fahrzeug stehen
+        // Kennzeichen ("MA" = nur der Zulassungsbezirk) und FIN ("---") noch
+        // nicht fest; die eVB-Nummer ist dann genau der Beleg fuer den
+        // Antrag (Betreiber-Upload 11.12.2026, KI-126). Vorher: null, das
+        // Dokument lief als "Sonstiges / KI empfohlen".
+        $kfzKern = ($vehicle['license_plate'] ?? null) !== null || ($vehicle['vin'] ?? null) !== null;
+        $antragKern = isset($insurance['insurer'])
+            && ($evb !== null || isset($vehicle['hsn']) || isset($vehicle['tsn']));
+        if (! $kfzKern && ! $antragKern) {
             return null;
         }
 
         $name = trim(($person['first_name'] ?? '').' '.($person['last_name'] ?? ''));
-        $evb = $this->labelValue('eVB - Nummer') ?? $this->labelValue('eVB-Nummer');
+        $bezirk = $this->zulassungsbezirkOhneNummer();
 
         return [
             'type' => 'kfz_vertrag',
@@ -83,6 +92,12 @@ class NafiKfzAntragParser implements DocumentTemplateParser
                         .' '.$this->intervalLabel($insurance['premium_interval'] ?? null)
                     : '')
                 .($evb !== null ? ' - eVB '.preg_replace('/\s.*$/', '', $evb) : '')
+                .(! isset($vehicle['license_plate'])
+                    ? ' - Kennzeichen noch nicht zugeteilt'.($bezirk !== null ? ' (Zulassungsbezirk '.$bezirk.')' : '')
+                    : '')
+                .(! isset($vehicle['vin']) ? ' - FIN noch nicht angegeben' : '')
+                .(isset($vehicle['teilkasko_deductible']) ? ' - SB Teilkasko '.$vehicle['teilkasko_deductible'].' EUR' : '')
+                .(isset($vehicle['vollkasko_deductible']) ? ' - SB Vollkasko '.$vehicle['vollkasko_deductible'].' EUR' : '')
                 .' - noch kein Versicherungsschein (Antrag)'
                 .' - Felder gratis aus dem Antrag gelesen (ohne KI).',
             'title' => 'Kfz-Antrag'.($name !== '' ? ' '.$name : ''),
@@ -201,6 +216,11 @@ class NafiKfzAntragParser implements DocumentTemplateParser
             $raw['tsn'] = $m[1];
             $raw['model'] = trim($m[2]);
         }
+        // Andere Bauform: "Typschluessel:  AGT" allein (ohne "TSN / Fahrzeug").
+        if (! isset($raw['tsn']) && ($v = $this->labelValue('Typschlüssel')) !== null
+            && preg_match('/^([A-Z0-9]{3})$/u', strtoupper(trim($v)), $m)) {
+            $raw['tsn'] = $m[1];
+        }
         if (($v = $this->labelValue('Verwendeter Kraftstoff')) !== null) {
             $raw['fuel_type'] = trim($v);
         }
@@ -237,6 +257,14 @@ class NafiKfzAntragParser implements DocumentTemplateParser
             $k = mb_strtolower($kasko);
             $raw['has_vollkasko'] = str_contains($k, 'vollkasko');
             $raw['has_teilkasko'] = $raw['has_vollkasko'] || str_contains($k, 'teilkasko');
+        }
+        // "Selbstbeteiligung in Teilkasko:  150 EUR (gewuenscht 150 EUR)" -
+        // die erste Zahl ist die tarifierte, die Klammer nur der Wunsch.
+        foreach (['Teilkasko' => 'teilkasko_deductible', 'Vollkasko' => 'vollkasko_deductible'] as $art => $feld) {
+            if (($v = $this->labelValue('Selbstbeteiligung in '.$art)) !== null
+                && preg_match('/^([\d.]+)\s*(?:EUR|€)/u', trim($v), $m)) {
+                $raw[$feld] = (int) str_replace('.', '', $m[1]);
+            }
         }
 
         // Zusatzleistungen: nur was mit "Ja" angefordert wurde.
@@ -494,6 +522,14 @@ class NafiKfzAntragParser implements DocumentTemplateParser
      * dieselbe Zeile. Die Beschriftung steht am Zeilenanfang, damit ein
      * gleichlautendes Wort im Fliesstext nicht zaehlt.
      */
+    /** "Amtliches Kennzeichen: MA" - nur der Zulassungsbezirk, keine Nummer. */
+    private function zulassungsbezirkOhneNummer(): ?string
+    {
+        $v = $this->labelValue('Amtliches Kennzeichen') ?? $this->labelValue('Kennzeichen');
+
+        return $v !== null && preg_match('/^[A-ZÄÖÜ]{1,3}$/u', trim($v)) ? trim($v) : null;
+    }
+
     private function labelValue(string $label): ?string
     {
         $re = '/^\s*'.preg_quote($label, '/').'\s*(?:\([^)]*\))?\s*:\s*(\S.*?)\s*$/u';
