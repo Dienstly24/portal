@@ -325,8 +325,8 @@ class TesseractTextExtractor implements LiestErsatzfassung, TextExtractorInterfa
         // Zuerst das ORIGINAL, wenn das Bild vergroessert wurde: ein
         // Retina-Screenshot (rund 1800 px breit) liegt unter der
         // Vergroesserungsgrenze, hat aber laengst grosse Schrift - nach dem
-        // Verdoppeln las Tesseract am zweiten Mainova-Bild "abdis13" statt
-        // "abdi513" und "LMarxstr.". Das Original gewinnt bei Gleichstand.
+        // Verdoppeln las Tesseract am zweiten Mainova-Bild in der E-Mail "s13" statt
+        // "513" und ein "L" vor der Strasse. Das Original gewinnt bei Gleichstand.
         $sieger = $text;
         $kandidaten = $original !== null && $original !== $path && is_file($original)
             ? [$original, $path] : [$path];

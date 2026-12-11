@@ -221,7 +221,7 @@ class EnergiePortalAuftragParser implements DocumentTemplateParser
                         && preg_match('/(\p{Lu}[\p{L}.\-\']*(?:\s+\p{L}[\p{L}.\-\']*){0,3})\s+(\d{1,4}\s*[a-zA-Z]?)(?![\p{L}\d])/u', $cell, $s)
                         && $this->looksLikeStreet($s[1])) {
                         // Ein EINZELNER Buchstabe davor ist Logo-Rauschen der
-                        // Nachbarspalte (Mainova-Bogen -> "L Marxstr. 9"),
+                        // Nachbarspalte (Mainova-Bogen -> "L Musterstr. 9"),
                         // kein Teil des Strassennamens.
                         $found['street'] = trim((string) preg_replace('/^\p{L}\s+(?=\p{Lu}\p{L}{2,})/u', '', trim($s[1])));
                         $found['house_number'] = trim((string) preg_replace('/\s+/', ' ', $s[2]));

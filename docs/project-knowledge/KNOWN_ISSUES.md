@@ -203,7 +203,7 @@ und PHPStan) auf `main` gruen ist.
 - **Category** correctness · **Severity** MEDIUM · **Status** FIXED
 - **Location** `App\Services\Ocr\TesseractTextExtractor::portalSeiteNachlesen`, `EnergiePortalAuftragParser`
 - **Description** Betreiber-Meldung 11.12.2026 mit zwei Mainova-Screenshots desselben Kunden (Strom + Gas): im einen fehlten Telefon und E-Mail, im anderen E-Mail und IBAN. Gemessen: nicht der Parser, sondern die OCR. Die Seitenanalyse PSM 3 ordnet die Spalten mit gepunktet unterstrichenen Beschriftungen je Bild anders und laesst ganze Zeilen weg ("Mail:", "Konto:", "IBAN:"; aus "BLZ:" wurde "E", die Telefonzeile war damit unlesbar).
-- **Fix (11.12.2026)**: Auftragsseiten werden zusaetzlich als Block (PSM 6) gelesen - zuerst im Original, dann vergroessert; es gewinnt der Lauf mit mehr Kontakt-/Bankangaben. Logo-Rauschen vor der Strasse ("L Marxstr.") faellt weg. Grenze: der BIC kann verlesen sein (5/S), die IBAN ist per Pruefziffer gesichert.
+- **Fix (11.12.2026)**: Auftragsseiten werden zusaetzlich als Block (PSM 6) gelesen - zuerst im Original, dann vergroessert; es gewinnt der Lauf mit mehr Kontakt-/Bankangaben. Logo-Rauschen vor der Strasse ("L Musterstr.") faellt weg. Grenze: der BIC kann verlesen sein (5/S), die IBAN ist per Pruefziffer gesichert.
 - **Test** `EnergiePortalOcrNachlesenTest` (5 Faelle, 3 scheitern ohne den Fix)
 - **Discovered** 11.12.2026 (Betreiber)
 
